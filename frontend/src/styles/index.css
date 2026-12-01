@@ -107,6 +107,19 @@ html.light select option {
   color: #18181b !important;
 }
 
+/* Đảm bảo ô nhập liệu trong hộp thoại/form ở Light Mode luôn rõ nét */
+html.light [role="dialog"] input,
+html.light [role="dialog"] textarea,
+html.light [role="dialog"] select {
+  color: #18181b !important;
+  border-color: #cbd5e1;
+}
+
+html.light [role="dialog"] input::placeholder,
+html.light [role="dialog"] textarea::placeholder {
+  color: #64748b !important;
+}
+
 html.light .bg-zinc-800,
 html.light .bg-zinc-800\/90,
 html.light .bg-zinc-800\/80,
@@ -232,8 +245,6 @@ html.light .bg-black\/65,
 html.light .bg-black\/65 *,
 html.light .bg-black\/70,
 html.light .bg-black\/70 *,
-html.light .bg-black\/75,
-html.light .bg-black\/75 *,
 html.light .bg-red-950\/95,
 html.light .bg-red-950\/95 *,
 html.light .bg-emerald-950\/95,
