@@ -12,9 +12,11 @@ import com.akashi.cinema.enums.BookingStatus;
 import com.akashi.cinema.enums.MovieStatus;
 import com.akashi.cinema.exception.AppException;
 import com.akashi.cinema.repository.BookingRepository;
+import com.akashi.cinema.repository.BookingSeatRepository;
 import com.akashi.cinema.repository.MovieRepository;
 import com.akashi.cinema.repository.RoomRepository;
 import com.akashi.cinema.repository.SeatHoldRepository;
+import com.akashi.cinema.repository.SeatRepository;
 import com.akashi.cinema.repository.ShowtimeRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,18 +39,35 @@ public class ShowtimeService {
     private final MovieRepository movieRepository;
     private final RoomRepository roomRepository;
     private final BookingRepository bookingRepository;
+    private final BookingSeatRepository bookingSeatRepository;
     private final SeatHoldRepository seatHoldRepository;
+    private final SeatRepository seatRepository;
 
     public ShowtimeService(ShowtimeRepository showtimeRepository,
                            MovieRepository movieRepository,
                            RoomRepository roomRepository,
                            BookingRepository bookingRepository,
-                           SeatHoldRepository seatHoldRepository) {
+                           BookingSeatRepository bookingSeatRepository,
+                           SeatHoldRepository seatHoldRepository,
+                           SeatRepository seatRepository) {
         this.showtimeRepository = showtimeRepository;
         this.movieRepository = movieRepository;
         this.roomRepository = roomRepository;
         this.bookingRepository = bookingRepository;
+        this.bookingSeatRepository = bookingSeatRepository;
         this.seatHoldRepository = seatHoldRepository;
+        this.seatRepository = seatRepository;
+    }
+
+    private ShowtimeResponse toResponse(Showtime s, LocalDateTime now) {
+        boolean hasPaid = bookingRepository.countPaidBookingsByShowId(s.getShowId()) > 0;
+        int totalSeats = s.getRoom() != null
+                ? (int) seatRepository.countByRoomRoomIdAndIsActiveTrue(s.getRoom().getRoomId())
+                : 0;
+        int bookedSeats = (int) bookingSeatRepository.countByShowtimeShowId(s.getShowId());
+        int heldSeats = (int) seatHoldRepository.countActiveHoldsByShowId(s.getShowId(), now);
+        int availableSeats = Math.max(0, totalSeats - bookedSeats - heldSeats);
+        return ShowtimeResponse.from(s, hasPaid, totalSeats, availableSeats);
     }
 
     @Transactional(readOnly = true)
@@ -59,6 +78,7 @@ public class ShowtimeService {
 
         LocalDateTime startOfDay = date.atStartOfDay();
         LocalDateTime startOfNextDay = date.plusDays(1).atStartOfDay();
+        LocalDateTime now = LocalDateTime.now(TimeConfig.VIETNAM_ZONE);
 
         List<Showtime> showtimes = showtimeRepository.findActiveShowtimesByDate(
                 startOfDay,
@@ -68,10 +88,7 @@ public class ShowtimeService {
         );
 
         return showtimes.stream()
-                .map(s -> {
-                    boolean hasPaid = bookingRepository.countPaidBookingsByShowId(s.getShowId()) > 0;
-                    return ShowtimeResponse.from(s, hasPaid);
-                })
+                .map(s -> toResponse(s, now))
                 .toList();
     }
 
@@ -97,10 +114,7 @@ public class ShowtimeService {
                         return s2.getStartTime().compareTo(s1.getStartTime());
                     }
                 })
-                .map(s -> {
-                    boolean hasPaid = bookingRepository.countPaidBookingsByShowId(s.getShowId()) > 0;
-                    return ShowtimeResponse.from(s, hasPaid);
-                })
+                .map(s -> toResponse(s, now))
                 .toList();
     }
 
@@ -108,8 +122,8 @@ public class ShowtimeService {
     public ShowtimeResponse getShowtimeById(Integer showId) {
         Showtime showtime = showtimeRepository.findByIdWithMovieAndRoom(showId)
                 .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Không tìm thấy suất chiếu"));
-        boolean hasPaid = bookingRepository.countPaidBookingsByShowId(showId) > 0;
-        return ShowtimeResponse.from(showtime, hasPaid);
+        LocalDateTime now = LocalDateTime.now(TimeConfig.VIETNAM_ZONE);
+        return toResponse(showtime, now);
     }
 
     @Transactional

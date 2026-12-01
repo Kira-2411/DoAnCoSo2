@@ -164,32 +164,18 @@ export const BookingProvider = ({ children }) => {
     };
   }, []);
 
-  // Step 1: Phim đang chọn
-  const [selectedMovie, setSelectedMovie] = useState({
-    id: 1,
-    title: 'HELLO',
-    format: '2D - dd',
-    ageRating: 'T18',
-    duration: '120 phút',
-    genre: 'Kinh dị, Hồi hộp',
-    releaseDate: '01/11/2026',
-    poster: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=600&auto=format&fit=crop&q=80'
-  });
+  // Step 1: Phim đang chọn (mặc định chưa chọn phim nào)
+  const [selectedMovie, setSelectedMovie] = useState(null);
 
-  // Step 2: Ngày và Suất chiếu đang chọn
-  const [selectedDate, setSelectedDate] = useState('2026-11-03');
-  const [selectedShowtime, setSelectedShowtime] = useState({
-    id: 1,
-    time: '20:00 - 21:40',
-    startTime: '20:00',
-    endTime: '21:40',
-    dateFormatted: '03/11/2026',
-    room: 'Phòng 1',
-    roomId: 1,
-    totalSeats: 96,
-    availableSeats: 96,
-    priceMultiplier: 1.0
+  // Step 2: Ngày và Suất chiếu đang chọn (mặc định ngày hôm nay, chưa chọn suất)
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
   });
+  const [selectedShowtime, setSelectedShowtime] = useState(null);
 
   // Step 3: Đồ ăn & Combo đã chọn (đồng bộ xuyên suốt giữa trang /food và luồng /booking)
   const [selectedFoods, setSelectedFoods] = useState({});

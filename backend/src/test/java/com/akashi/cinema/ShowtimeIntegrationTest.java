@@ -84,13 +84,6 @@ class ShowtimeIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        // Dọn dẹp dữ liệu test cũ nếu có
-        jdbcTemplate.update("DELETE FROM seat_holds WHERE show_id > 9");
-        jdbcTemplate.update("DELETE FROM booking_seats WHERE booking_id IN (SELECT booking_id FROM bookings WHERE show_id > 9)");
-        jdbcTemplate.update("DELETE FROM booking_foods WHERE booking_id IN (SELECT booking_id FROM bookings WHERE show_id > 9)");
-        jdbcTemplate.update("DELETE FROM payments WHERE booking_id IN (SELECT booking_id FROM bookings WHERE show_id > 9)");
-        jdbcTemplate.update("DELETE FROM bookings WHERE show_id > 9");
-        jdbcTemplate.update("DELETE FROM showtimes WHERE show_id > 9");
         jdbcTemplate.update("UPDATE showtimes SET is_active = true WHERE show_id <= 9");
 
         // Lấy ngày thực tế của suất chiếu số 1 từ V2__seed_dev_data.sql

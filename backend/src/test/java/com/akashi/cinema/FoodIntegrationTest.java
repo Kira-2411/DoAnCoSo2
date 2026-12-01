@@ -57,8 +57,6 @@ class FoodIntegrationTest {
     @BeforeEach
     void setUp() {
         jdbcTemplate.update("UPDATE foods SET is_available = 1 WHERE food_id <= 5");
-        jdbcTemplate.update("DELETE FROM booking_foods WHERE food_id > 5");
-        jdbcTemplate.update("DELETE FROM foods WHERE food_id > 5");
 
         adminUser = userRepository.findByEmail("admin@example.com").orElse(null);
         staffUser = userRepository.findByEmail("staff@example.com").orElse(null);

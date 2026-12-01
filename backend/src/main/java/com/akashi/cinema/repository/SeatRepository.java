@@ -10,5 +10,7 @@ import java.util.List;
 public interface SeatRepository extends JpaRepository<Seat, Integer> {
 
     List<Seat> findByRoomRoomIdOrderByRowNumAscColNumAsc(Integer roomId);
+
+    long countByRoomRoomIdAndIsActiveTrue(Integer roomId);
 }
 

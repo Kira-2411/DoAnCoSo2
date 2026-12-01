@@ -67,8 +67,6 @@ class MovieIntegrationTest {
         jdbcTemplate.update("UPDATE movies SET release_date = CURDATE() - INTERVAL 1 DAY, movie_status = 'NOW_SHOWING' WHERE movie_id = 3");
         jdbcTemplate.update("UPDATE movies SET release_date = CURDATE() + INTERVAL 10 DAY, movie_status = 'COMING_SOON' WHERE movie_id = 4");
         jdbcTemplate.update("UPDATE movies SET release_date = CURDATE() - INTERVAL 30 DAY, movie_status = 'ENDED' WHERE movie_id = 5");
-        jdbcTemplate.update("DELETE FROM showtimes WHERE movie_id > 5");
-        jdbcTemplate.update("DELETE FROM movies WHERE movie_id > 5");
 
         adminUser = userRepository.findByEmail("admin@example.com").orElse(null);
         staffUser = userRepository.findByEmail("staff@example.com").orElse(null);
