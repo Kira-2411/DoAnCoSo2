@@ -392,6 +392,7 @@ class MovieIntegrationTest {
     @DisplayName("13. POST /api/movies (ADMIN): tạo phim thành công trả 201 MovieResponse với isActive=true")
     void postMovie_AdminValidInput_Returns201() throws Exception {
         String adminToken = jwtTokenProvider.generateToken(adminUser);
+        String futureDate = LocalDate.now(TimeConfig.VIETNAM_ZONE).plusDays(10).toString();
         String requestJson = """
                 {
                   "title": "   Vũ Trụ Nguyên Bản   ",
@@ -399,11 +400,11 @@ class MovieIntegrationTest {
                   "duration": 135,
                   "genre": "Khoa học viễn tưởng",
                   "ageLimit": "T16",
-                  "releaseDate": "2026-12-01",
+                  "releaseDate": "%s",
                   "movieStatus": "COMING_SOON",
                   "posterUrl": null
                 }
-                """;
+                """.formatted(futureDate);
 
         String responseContent = mockMvc.perform(post("/api/movies")
                         .header("Authorization", "Bearer " + adminToken)
@@ -452,16 +453,17 @@ class MovieIntegrationTest {
     @DisplayName("15. POST /api/movies (ADMIN): posterUrl không khớp Cloudinary trả 400 VALIDATION_ERROR")
     void postMovie_InvalidPosterUrl_Returns400() throws Exception {
         String adminToken = jwtTokenProvider.generateToken(adminUser);
+        String recentDate = LocalDate.now(TimeConfig.VIETNAM_ZONE).minusDays(2).toString();
         String invalidPosterJson = """
                 {
                   "title": "Phim Test Poster Lỗi",
                   "duration": 120,
                   "ageLimit": "T13",
-                  "releaseDate": "2026-11-20",
+                  "releaseDate": "%s",
                   "movieStatus": "NOW_SHOWING",
                   "posterUrl": "https://hackersite.com/fake-image.jpg"
                 }
-                """;
+                """.formatted(recentDate);
 
         mockMvc.perform(post("/api/movies")
                         .header("Authorization", "Bearer " + adminToken)
@@ -478,6 +480,7 @@ class MovieIntegrationTest {
         Movie movie = createActiveTestMovie("Phim Để Sửa");
         String adminToken = jwtTokenProvider.generateToken(adminUser);
 
+        String pastDate = LocalDate.now(TimeConfig.VIETNAM_ZONE).minusDays(10).toString();
         String updateJson = """
                 {
                   "title": "Phim Đã Được Sửa Tên",
@@ -485,12 +488,12 @@ class MovieIntegrationTest {
                   "duration": 140,
                   "genre": "Phiêu lưu",
                   "ageLimit": "T18",
-                  "releaseDate": "2026-11-20",
+                  "releaseDate": "%s",
                   "movieStatus": "ENDED",
                   "posterUrl": null,
                   "isActive": true
                 }
-                """;
+                """.formatted(pastDate);
 
         mockMvc.perform(put("/api/movies/" + movie.getMovieId())
                         .header("Authorization", "Bearer " + adminToken)
@@ -511,16 +514,17 @@ class MovieIntegrationTest {
         Movie inactive = createInactiveTestMovie();
         String adminToken = jwtTokenProvider.generateToken(adminUser);
 
+        String recentDate = LocalDate.now(TimeConfig.VIETNAM_ZONE).minusDays(2).toString();
         String reactivateJson = """
                 {
                   "title": "Phim Đã Ẩn Được Hiện Lại",
                   "duration": 100,
                   "ageLimit": "T13",
-                  "releaseDate": "2026-11-20",
+                  "releaseDate": "%s",
                   "movieStatus": "NOW_SHOWING",
                   "isActive": true
                 }
-                """;
+                """.formatted(recentDate);
 
         mockMvc.perform(put("/api/movies/" + inactive.getMovieId())
                         .header("Authorization", "Bearer " + adminToken)
@@ -535,15 +539,16 @@ class MovieIntegrationTest {
     @DisplayName("18. PUT /api/movies/{id} và DELETE /api/movies/{id} với ID không tồn tại trả 404 NOT_FOUND")
     void putAndDeleteMovie_NonExistent_Returns404() throws Exception {
         String adminToken = jwtTokenProvider.generateToken(adminUser);
+        String recentDate = LocalDate.now(TimeConfig.VIETNAM_ZONE).minusDays(2).toString();
         String dummyBody = """
                 {
                   "title": "Phim Khong Co",
                   "duration": 90,
                   "ageLimit": "P",
-                  "releaseDate": "2026-11-20",
+                  "releaseDate": "%s",
                   "movieStatus": "NOW_SHOWING"
                 }
-                """;
+                """.formatted(recentDate);
 
         mockMvc.perform(put("/api/movies/99999")
                         .header("Authorization", "Bearer " + adminToken)
@@ -611,16 +616,17 @@ class MovieIntegrationTest {
                 .andExpect(jsonPath("$.message").value("Phim còn suất chiếu chưa kết thúc, cần hủy các suất đó trước"));
 
         // 2. Thử PUT với isActive=false -> cũng phải bị chặn 409
+        String recentDate = LocalDate.now(TimeConfig.VIETNAM_ZONE).minusDays(2).toString();
         String updateDeactivateJson = """
                 {
                   "title": "Phim Đang Có Suất Chiếu Cố Tình Ẩn",
                   "duration": 110,
                   "ageLimit": "T16",
-                  "releaseDate": "2026-11-20",
+                  "releaseDate": "%s",
                   "movieStatus": "NOW_SHOWING",
                   "isActive": false
                 }
-                """;
+                """.formatted(recentDate);
 
         mockMvc.perform(put("/api/movies/" + movie.getMovieId())
                         .header("Authorization", "Bearer " + adminToken)

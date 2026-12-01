@@ -78,14 +78,15 @@ const UserPage = () => {
 
   // Lịch sử vé và kho ưu đãi từ database
   const [tickets, setTickets] = useState([]);
+  const [totalTickets, setTotalTickets] = useState(0);
   const [loadingTickets, setLoadingTickets] = useState(false);
   const [vouchers, setVouchers] = useState([]);
   const [loadingVouchers, setLoadingVouchers] = useState(false);
 
-  // Tải thông tin cá nhân từ backend
+  // Tải thông tin cá nhân và danh sách vé từ backend
   useEffect(() => {
     let isMounted = true;
-    const fetchProfile = async () => {
+    const fetchProfileAndBookings = async () => {
       try {
         const res = await userApi.getProfile();
         if (isMounted && res.data) {
@@ -96,17 +97,41 @@ const UserPage = () => {
       } catch (err) {
         console.error('Lỗi khi tải thông tin cá nhân:', err);
       }
+
+      try {
+        setLoadingTickets(true);
+        const bookingsRes = await userApi.getMyBookings({ page: 0, size: 20 });
+        if (isMounted) {
+          const list = bookingsRes.data?.content || [];
+          setTickets(list);
+          setTotalTickets(
+            typeof bookingsRes.data?.totalElements === 'number'
+              ? bookingsRes.data.totalElements
+              : list.length
+          );
+        }
+      } catch (err) {
+        console.error('Lỗi khi tải lịch sử vé:', err);
+        if (isMounted) {
+          setTickets([]);
+          setTotalTickets(0);
+        }
+      } finally {
+        if (isMounted) {
+          setLoadingTickets(false);
+        }
+      }
     };
 
     if (user) {
-      fetchProfile();
+      fetchProfileAndBookings();
     }
     return () => {
       isMounted = false;
     };
   }, [user]);
 
-  // Tải danh sách vé khi chuyển sang tab TICKETS
+  // Làm mới danh sách vé khi chuyển sang tab TICKETS
   useEffect(() => {
     let isMounted = true;
     const fetchTickets = async () => {
@@ -114,7 +139,13 @@ const UserPage = () => {
         setLoadingTickets(true);
         const res = await userApi.getMyBookings({ page: 0, size: 20 });
         if (isMounted) {
-          setTickets(res.data?.content || []);
+          const list = res.data?.content || [];
+          setTickets(list);
+          setTotalTickets(
+            typeof res.data?.totalElements === 'number'
+              ? res.data.totalElements
+              : list.length
+          );
         }
       } catch (err) {
         console.error('Lỗi khi tải lịch sử vé:', err);
@@ -239,20 +270,18 @@ const UserPage = () => {
             </p>
           </div>
 
-          {/* Thanh thống kê nhanh phong cách mạng xã hội (Facebook style) */}
-          <div className="grid grid-cols-3 gap-2 sm:gap-4 w-full max-w-lg pt-2">
-            <div className="bg-[#1c1c1f] border border-zinc-800 rounded-2xl p-3 text-center">
-              <p className="text-lg sm:text-2xl font-black text-white">12</p>
+          {/* Thống kê số vé đã đặt thật từ database */}
+          <div className="flex justify-center w-full max-w-lg pt-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('TICKETS')}
+              className="bg-[#1c1c1f] border border-zinc-800 hover:border-[#e50914]/60 rounded-2xl px-8 py-3 text-center transition cursor-pointer min-w-[160px]"
+            >
+              <p className="text-lg sm:text-2xl font-black text-white">
+                {totalTickets}
+              </p>
               <p className="text-[11px] text-zinc-400 font-medium">Vé đã đặt</p>
-            </div>
-            <div className="bg-[#1c1c1f] border border-zinc-800 rounded-2xl p-3 text-center">
-              <p className="text-lg sm:text-2xl font-black text-[#e50914]">350</p>
-              <p className="text-[11px] text-zinc-400 font-medium">Điểm tích lũy</p>
-            </div>
-            <div className="bg-[#1c1c1f] border border-zinc-800 rounded-2xl p-3 text-center">
-              <p className="text-lg sm:text-2xl font-black text-amber-400">VIP Gold</p>
-              <p className="text-[11px] text-zinc-400 font-medium">Hạng thẻ</p>
-            </div>
+            </button>
           </div>
         </div>
 
