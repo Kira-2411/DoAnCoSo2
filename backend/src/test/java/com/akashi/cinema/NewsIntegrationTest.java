@@ -55,8 +55,6 @@ class NewsIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        jdbcTemplate.update("DELETE FROM news WHERE news_id > 2");
-
         adminUser = userRepository.findByEmail("admin@example.com").orElse(null);
         staffUser = userRepository.findByEmail("staff@example.com").orElse(null);
     }

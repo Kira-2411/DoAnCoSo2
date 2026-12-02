@@ -53,6 +53,7 @@ class MovieIntegrationTest {
 
     private final List<Integer> createdTestMovieIds = new ArrayList<>();
     private final List<Integer> createdTestShowtimeIds = new ArrayList<>();
+    private List<java.util.Map<String, Object>> seedMoviesSnapshot = new ArrayList<>();
 
     private User adminUser;
     private User staffUser;
@@ -60,15 +61,18 @@ class MovieIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        // Khôi phục trạng thái chuẩn của 5 phim mẫu từ V2 seed data để các test không bị ảnh hưởng bởi dữ liệu test tay
+        // Lưu trạng thái gốc của 5 phim mẫu trước khi test chạy để khôi phục nguyên trạng trong tearDown
+        seedMoviesSnapshot = jdbcTemplate.queryForList(
+                "SELECT movie_id, is_active, release_date, movie_status FROM movies WHERE movie_id BETWEEN 1 AND 5"
+        );
+
+        // Tạm thiết lập trạng thái chuẩn của 5 phim mẫu từ V2 seed data để test độc lập với dữ liệu dev
         jdbcTemplate.update("UPDATE movies SET is_active = 1 WHERE movie_id BETWEEN 1 AND 5");
         jdbcTemplate.update("UPDATE movies SET release_date = CURDATE() - INTERVAL 2 DAY, movie_status = 'NOW_SHOWING' WHERE movie_id = 1");
         jdbcTemplate.update("UPDATE movies SET release_date = CURDATE() - INTERVAL 4 DAY, movie_status = 'NOW_SHOWING' WHERE movie_id = 2");
         jdbcTemplate.update("UPDATE movies SET release_date = CURDATE() - INTERVAL 1 DAY, movie_status = 'NOW_SHOWING' WHERE movie_id = 3");
         jdbcTemplate.update("UPDATE movies SET release_date = CURDATE() + INTERVAL 10 DAY, movie_status = 'COMING_SOON' WHERE movie_id = 4");
         jdbcTemplate.update("UPDATE movies SET release_date = CURDATE() - INTERVAL 30 DAY, movie_status = 'ENDED' WHERE movie_id = 5");
-        jdbcTemplate.update("DELETE FROM showtimes WHERE movie_id > 5");
-        jdbcTemplate.update("DELETE FROM movies WHERE movie_id > 5");
 
         adminUser = userRepository.findByEmail("admin@example.com").orElse(null);
         staffUser = userRepository.findByEmail("staff@example.com").orElse(null);
@@ -87,6 +91,15 @@ class MovieIntegrationTest {
             jdbcTemplate.update("DELETE FROM movies WHERE movie_id = ?", movieId);
         }
         createdTestMovieIds.clear();
+
+        // Khôi phục nguyên trạng 5 phim mẫu về đúng trạng thái trước khi test chạy
+        for (java.util.Map<String, Object> row : seedMoviesSnapshot) {
+            jdbcTemplate.update(
+                    "UPDATE movies SET is_active = ?, release_date = ?, movie_status = ? WHERE movie_id = ?",
+                    row.get("is_active"), row.get("release_date"), row.get("movie_status"), row.get("movie_id")
+            );
+        }
+        seedMoviesSnapshot.clear();
     }
 
     private Movie createInactiveTestMovie() {
@@ -130,9 +143,8 @@ class MovieIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page").value(0))
                 .andExpect(jsonPath("$.size").value(20))
-                .andExpect(jsonPath("$.totalElements").value(5))
-                .andExpect(jsonPath("$.totalPages").value(1))
-                .andExpect(jsonPath("$.content", hasSize(5)))
+                .andExpect(jsonPath("$.totalElements", greaterThanOrEqualTo(5)))
+                .andExpect(jsonPath("$.content", hasSize(greaterThanOrEqualTo(5))))
                 .andExpect(jsonPath("$.content[0].movieId").value(1))
                 .andExpect(jsonPath("$.content[0].title").value("Hành Trình Về Phía Biển"))
                 .andExpect(jsonPath("$.content[0].genre").value("Tâm lý, Gia đình"))
@@ -148,9 +160,9 @@ class MovieIntegrationTest {
     void getMovies_FilterByStatus_ReturnsMatchingSeedMovies() throws Exception {
         mockMvc.perform(get("/api/movies").param("status", "NOW_SHOWING"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(3))
-                .andExpect(jsonPath("$.totalPages").value(1))
-                .andExpect(jsonPath("$.content", hasSize(3)))
+                .andExpect(jsonPath("$.totalElements", greaterThanOrEqualTo(3)))
+                .andExpect(jsonPath("$.content", hasSize(greaterThanOrEqualTo(3))))
+                .andExpect(jsonPath("$.content[*].movieStatus", everyItem(equalTo("NOW_SHOWING"))))
                 .andExpect(jsonPath("$.content[0].movieId").value(1))
                 .andExpect(jsonPath("$.content[0].title").value("Hành Trình Về Phía Biển"))
                 .andExpect(jsonPath("$.content[1].movieId").value(2))
@@ -160,21 +172,17 @@ class MovieIntegrationTest {
 
         mockMvc.perform(get("/api/movies").param("status", "COMING_SOON"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(1))
-                .andExpect(jsonPath("$.totalPages").value(1))
-                .andExpect(jsonPath("$.content", hasSize(1)))
-                .andExpect(jsonPath("$.content[0].movieId").value(4))
-                .andExpect(jsonPath("$.content[0].title").value("Tiếng Gọi Từ Rừng Sâu"))
-                .andExpect(jsonPath("$.content[0].movieStatus").value("COMING_SOON"));
+                .andExpect(jsonPath("$.totalElements", greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.content", hasSize(greaterThanOrEqualTo(1))))
+                .andExpect(jsonPath("$.content[*].movieStatus", everyItem(equalTo("COMING_SOON"))))
+                .andExpect(jsonPath("$.content[*].movieId", hasItem(4)));
 
         mockMvc.perform(get("/api/movies").param("status", "ENDED"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(1))
-                .andExpect(jsonPath("$.totalPages").value(1))
-                .andExpect(jsonPath("$.content", hasSize(1)))
-                .andExpect(jsonPath("$.content[0].movieId").value(5))
-                .andExpect(jsonPath("$.content[0].title").value("Mùa Hè Cuối Cùng"))
-                .andExpect(jsonPath("$.content[0].movieStatus").value("ENDED"));
+                .andExpect(jsonPath("$.totalElements", greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.content", hasSize(greaterThanOrEqualTo(1))))
+                .andExpect(jsonPath("$.content[*].movieStatus", everyItem(equalTo("ENDED"))))
+                .andExpect(jsonPath("$.content[*].movieId", hasItem(5)));
     }
 
     @Test
@@ -204,28 +212,33 @@ class MovieIntegrationTest {
     @Test
     @DisplayName("4. GET /api/movies phân trang page và size hoạt động đúng")
     void getMovies_Pagination_WorksCorrectly() throws Exception {
+        int activeCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM movies WHERE is_active = 1", Integer.class);
+        int expectedPages = (int) Math.ceil(activeCount / 2.0);
+
         mockMvc.perform(get("/api/movies")
                         .param("page", "0")
                         .param("size", "2"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page").value(0))
                 .andExpect(jsonPath("$.size").value(2))
-                .andExpect(jsonPath("$.totalElements").value(5))
-                .andExpect(jsonPath("$.totalPages").value(3))
+                .andExpect(jsonPath("$.totalElements").value(activeCount))
+                .andExpect(jsonPath("$.totalPages").value(expectedPages))
                 .andExpect(jsonPath("$.content", hasSize(2)))
                 .andExpect(jsonPath("$.content[0].movieId").value(1))
                 .andExpect(jsonPath("$.content[1].movieId").value(2));
 
+        int lastPage = expectedPages - 1;
+        int expectedLastPageSize = activeCount - lastPage * 2;
         mockMvc.perform(get("/api/movies")
-                        .param("page", "2")
+                        .param("page", String.valueOf(lastPage))
                         .param("size", "2"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.page").value(2))
+                .andExpect(jsonPath("$.page").value(lastPage))
                 .andExpect(jsonPath("$.size").value(2))
-                .andExpect(jsonPath("$.totalElements").value(5))
-                .andExpect(jsonPath("$.totalPages").value(3))
-                .andExpect(jsonPath("$.content", hasSize(1)))
-                .andExpect(jsonPath("$.content[0].movieId").value(5));
+                .andExpect(jsonPath("$.totalElements").value(activeCount))
+                .andExpect(jsonPath("$.totalPages").value(expectedPages))
+                .andExpect(jsonPath("$.content", hasSize(expectedLastPageSize)));
     }
 
     @Test
@@ -745,14 +758,27 @@ class MovieIntegrationTest {
         Movie savedNowShowing = movieRepository.save(nowShowingMovie);
         createdTestMovieIds.add(savedNowShowing.getMovieId());
 
-        // Gọi API sort=newest
-        mockMvc.perform(get("/api/movies")
-                        .param("sort", "newest"))
+        // Gọi API sort=newest và kiểm tra thứ tự phân tầng: COMING_SOON -> NOW_SHOWING -> ENDED
+        String body = mockMvc.perform(get("/api/movies")
+                        .param("sort", "newest")
+                        .param("size", "50"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].movieId").value(savedComingSoon.getMovieId()))
                 .andExpect(jsonPath("$.content[0].movieStatus").value("COMING_SOON"))
-                .andExpect(jsonPath("$.content[1].movieStatus").value("COMING_SOON"))
-                .andExpect(jsonPath("$.content[2].movieStatus").value("NOW_SHOWING"))
-                .andExpect(jsonPath("$.content[6].movieStatus").value("ENDED"));
+                .andReturn().getResponse().getContentAsString();
+
+        List<String> statuses = com.jayway.jsonpath.JsonPath.read(body, "$.content[*].movieStatus");
+        int maxRankSeen = 0;
+        for (String st : statuses) {
+            int rank = switch (st) {
+                case "COMING_SOON" -> 1;
+                case "NOW_SHOWING" -> 2;
+                case "ENDED" -> 3;
+                default -> 4;
+            };
+            org.assertj.core.api.Assertions.assertThat(rank).isGreaterThanOrEqualTo(maxRankSeen);
+            maxRankSeen = rank;
+        }
+        org.assertj.core.api.Assertions.assertThat(statuses).contains("COMING_SOON", "NOW_SHOWING", "ENDED");
     }
 }

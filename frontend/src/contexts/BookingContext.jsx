@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import AkashiBap from '../assets/images/AkashiBap.png';
 import AkashiBap2 from '../assets/images/AkashiBap2.png';
 import AkashiCo from '../assets/images/AkashiCo.png';
@@ -8,78 +8,20 @@ import foodApi from '../api/foodApi';
 
 const BookingContext = createContext(null);
 
-export const FALLBACK_FOODS = [
-  {
-    id: '1',
-    foodId: 1,
-    name: 'Bắp ngọt (vừa)',
-    shortName: 'Bắp ngọt (vừa)',
-    category: 'POPCORN',
-    categoryLabel: 'Bắp',
-    price: 45000,
-    image: AkashiBap,
-    description: 'Bắp rang bơ đường truyền thống giòn rụm, thơm ngậy.'
-  },
-  {
-    id: '2',
-    foodId: 2,
-    name: 'Bắp phô mai (vừa)',
-    shortName: 'Bắp phô mai (vừa)',
-    category: 'POPCORN',
-    categoryLabel: 'Bắp',
-    price: 55000,
-    image: AkashiBap2,
-    description: 'Bắp rang lắc bột phô mai mặn mà béo ngậy.'
-  },
-  {
-    id: '3',
-    foodId: 3,
-    name: 'Nước ngọt ly lớn',
-    shortName: 'Nước ngọt ly lớn',
-    category: 'DRINK',
-    categoryLabel: 'Nước',
-    price: 30000,
-    image: AkashiCo,
-    description: 'Thức uống mát lạnh sảng khoái đánh tan cơn khát.'
-  },
-  {
-    id: '4',
-    foodId: 4,
-    name: 'Combo 1 bắp 1 nước',
-    shortName: 'Combo 1 bắp 1 nước',
-    category: 'COMBO',
-    categoryLabel: 'Combo',
-    price: 65000,
-    image: AkashiImg,
-    description: '1 Bắp ngọt vừa + 1 Nước ngọt ly lớn (Tiết kiệm 20%).'
-  },
-  {
-    id: '5',
-    foodId: 5,
-    name: 'Combo 2 bắp 2 nước',
-    shortName: 'Combo 2 bắp 2 nước',
-    category: 'COMBO',
-    categoryLabel: 'Combo',
-    price: 120000,
-    image: AkashiVui,
-    description: '2 Bắp rang giòn rụm + 2 Nước ngọt ly lớn siêu tiết kiệm cho cặp đôi & nhóm bạn.'
-  }
-];
-
 export const getFoodImageByItem = (item) => {
   if (item?.img) return item.img;
   if (item?.image) return item.image;
   const cat = (item?.category || item?.categoryLabel || '').toLowerCase();
   const name = (item?.name || '').toLowerCase();
 
-  if (cat.includes('bắp') || cat === 'popcorn') {
+  if (cat.includes('bắp') || cat === 'popcorn' || name.includes('bắp')) {
     if (name.includes('phô mai')) return AkashiBap2;
     return AkashiBap;
   }
-  if (cat.includes('nước') || cat === 'drink') {
+  if (cat.includes('nước') || cat === 'drink' || name.includes('nước')) {
     return AkashiCo;
   }
-  if (cat.includes('combo')) {
+  if (cat.includes('combo') || name.includes('combo')) {
     if (name.includes('1 bắp 1 nước')) return AkashiImg;
     return AkashiVui;
   }
@@ -91,17 +33,17 @@ export const getFoodDescriptionByItem = (item) => {
   const cat = (item?.category || item?.categoryLabel || '').toLowerCase();
   const name = (item?.name || '').toLowerCase();
 
-  if (cat.includes('combo')) {
+  if (cat.includes('combo') || name.includes('combo')) {
     if (name.includes('2 bắp')) {
       return '2 Bắp rang giòn rụm + 2 Nước ngọt ly lớn siêu tiết kiệm cho cặp đôi & nhóm bạn.';
     }
     return 'Combo bắp nước siêu tiết kiệm kèm trải nghiệm điện ảnh trọn vẹn.';
   }
-  if (cat.includes('bắp') || cat === 'popcorn') {
+  if (cat.includes('bắp') || cat === 'popcorn' || name.includes('bắp')) {
     if (name.includes('phô mai')) return 'Bắp rang lắc bột phô mai mặn mà béo ngậy.';
     return 'Bắp rang bơ đường truyền thống giòn rụm, thơm ngậy.';
   }
-  if (cat.includes('nước') || cat === 'drink') {
+  if (cat.includes('nước') || cat === 'drink' || name.includes('nước')) {
     return 'Thức uống mát lạnh sảng khoái đánh tan cơn khát.';
   }
   return 'Món ăn kèm thơm ngon tại quầy bắp nước Akashi Cinema.';
@@ -109,14 +51,24 @@ export const getFoodDescriptionByItem = (item) => {
 
 export const normalizeFoodItem = (f) => {
   const rawCategory = (f.category || '').trim();
-  const lowerCat = rawCategory.toLowerCase();
+  const upperCat = rawCategory.toUpperCase();
+  const lowerName = (f.name || '').toLowerCase();
+
   let categoryCode = 'COMBO';
-  if (lowerCat.includes('bắp') || lowerCat === 'popcorn') {
-    categoryCode = 'POPCORN';
-  } else if (lowerCat.includes('nước') || lowerCat === 'drink') {
-    categoryCode = 'DRINK';
-  } else if (lowerCat.includes('combo')) {
+  let categoryLabel = 'Combo';
+
+  if (upperCat === 'COMBO' || upperCat.includes('COMBO') || lowerName.includes('combo')) {
     categoryCode = 'COMBO';
+    categoryLabel = 'Combo';
+  } else if (upperCat === 'POPCORN' || upperCat.includes('BẮP') || upperCat.includes('BAP') || lowerName.includes('bắp')) {
+    categoryCode = 'POPCORN';
+    categoryLabel = 'Bắp rang';
+  } else if (upperCat === 'DRINK' || upperCat.includes('NƯỚC') || upperCat.includes('NUOC') || lowerName.includes('nước')) {
+    categoryCode = 'DRINK';
+    categoryLabel = 'Thức uống';
+  } else {
+    categoryCode = 'OTHER';
+    categoryLabel = rawCategory || 'Món ngon';
   }
 
   return {
@@ -125,114 +77,124 @@ export const normalizeFoodItem = (f) => {
     name: f.name,
     shortName: f.name,
     category: categoryCode,
-    categoryLabel: rawCategory || 'Món ngon',
+    categoryLabel,
     price: Number(f.price || 0),
     image: getFoodImageByItem(f),
     img: f.img || null,
+    isAvailable: f.isAvailable !== false,
     description: getFoodDescriptionByItem(f)
   };
 };
 
-export const DEFAULT_FOODS = FALLBACK_FOODS;
-
 export const BookingProvider = ({ children }) => {
-  // Danh sách món ăn thật từ Database (fallback về FALLBACK_FOODS nếu chưa tải xong)
-  const [foodsCatalog, setFoodsCatalog] = useState(FALLBACK_FOODS);
+  // Danh sách món ăn thật từ Database (không dùng mock data)
+  const [foodsCatalog, setFoodsCatalog] = useState([]);
   const [loadingFoodsCatalog, setLoadingFoodsCatalog] = useState(true);
+  const [foodsError, setFoodsError] = useState('');
 
-  useEffect(() => {
-    let isMounted = true;
-    const fetchAllFoods = async () => {
-      try {
-        setLoadingFoodsCatalog(true);
-        const res = await foodApi.getFoods();
-        const rawList = Array.isArray(res.data) ? res.data : [];
-        if (isMounted && rawList.length > 0) {
-          setFoodsCatalog(rawList.map(normalizeFoodItem));
-        }
-      } catch (err) {
-        console.error('Lỗi khi tải danh mục bắp nước:', err);
-      } finally {
-        if (isMounted) {
-          setLoadingFoodsCatalog(false);
-        }
-      }
-    };
-    fetchAllFoods();
-    return () => {
-      isMounted = false;
-    };
+  const refreshFoodsCatalog = useCallback(async () => {
+    try {
+      setLoadingFoodsCatalog(true);
+      setFoodsError('');
+      const res = await foodApi.getFoods();
+      const rawList = Array.isArray(res.data) ? res.data : [];
+      const availableList = rawList
+        .filter((f) => f.isAvailable !== false)
+        .map(normalizeFoodItem);
+      setFoodsCatalog(availableList);
+    } catch (err) {
+      console.error('Lỗi khi tải danh mục bắp nước:', err);
+      setFoodsError(
+        err.response?.data?.message || 'Không thể tải danh sách đồ ăn lúc này. Vui lòng thử lại.'
+      );
+    } finally {
+      setLoadingFoodsCatalog(false);
+    }
   }, []);
 
-  // Step 1: Phim đang chọn
-  const [selectedMovie, setSelectedMovie] = useState({
-    id: 1,
-    title: 'HELLO',
-    format: '2D - dd',
-    ageRating: 'T18',
-    duration: '120 phút',
-    genre: 'Kinh dị, Hồi hộp',
-    releaseDate: '01/11/2026',
-    poster: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=600&auto=format&fit=crop&q=80'
-  });
+  useEffect(() => {
+    refreshFoodsCatalog();
+  }, [refreshFoodsCatalog]);
 
-  // Step 2: Ngày và Suất chiếu đang chọn
-  const [selectedDate, setSelectedDate] = useState('2026-11-03');
-  const [selectedShowtime, setSelectedShowtime] = useState({
-    id: 1,
-    time: '20:00 - 21:40',
-    startTime: '20:00',
-    endTime: '21:40',
-    dateFormatted: '03/11/2026',
-    room: 'Phòng 1',
-    roomId: 1,
-    totalSeats: 96,
-    availableSeats: 96,
-    priceMultiplier: 1.0
+  // Step 1: Phim đang chọn (mặc định chưa chọn phim nào)
+  const [selectedMovie, setSelectedMovie] = useState(null);
+
+  // Step 2: Ngày và Suất chiếu đang chọn (mặc định ngày hôm nay, chưa chọn suất)
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
   });
+  const [selectedShowtime, setSelectedShowtime] = useState(null);
 
   // Step 3: Đồ ăn & Combo đã chọn (đồng bộ xuyên suốt giữa trang /food và luồng /booking)
   const [selectedFoods, setSelectedFoods] = useState({});
 
-  // Step 4: Ghế đã chọn (Mặc định chọn 1 ghế A08 giá 60.000đ theo UI bookingaccept1.png)
-  const [selectedSeats, setSelectedSeats] = useState([
-    {
-      id: 'A08',
-      code: 'A08',
-      row: 'A',
-      number: 8,
-      type: 'STANDARD',
-      price: 60000
-    }
-  ]);
+  // Step 4: Ghế đã chọn (mặc định chưa chọn ghế nào)
+  const [selectedSeats, setSelectedSeats] = useState([]);
 
-  // Step 5 & 6: Giữ ghế & Mã đơn hàng
-  const [orderId, setOrderId] = useState(54); // Khớp mã #54 trong bookingpay1.png
-  const [holdCountdown, setHoldCountdown] = useState(300); // 300 giây (5 phút)
-  const [isHolding, setIsHolding] = useState(true);
+  // Step 5 & 6: Giữ ghế thật, khuyến mãi & đơn hàng thật từ Backend
+  const [holderToken, setHolderToken] = useState(null);
+  const [holdExpiresAt, setHoldExpiresAt] = useState(null);
+  const [holdCountdown, setHoldCountdown] = useState(0);
+  const [currentBooking, setCurrentBooking] = useState(null);
+  const [appliedPromoCode, setAppliedPromoCode] = useState('');
+  const [discountAmount, setDiscountAmount] = useState(0);
 
-  // Bộ đếm lùi thời gian giữ ghế
+  // Xóa ghế & phiên giữ cũ khi người dùng đổi sang suất chiếu khác
   useEffect(() => {
-    if (!isHolding || holdCountdown <= 0) return;
+    setSelectedSeats([]);
+    setHolderToken(null);
+    setHoldExpiresAt(null);
+    setHoldCountdown(0);
+    setCurrentBooking(null);
+    setAppliedPromoCode('');
+    setDiscountAmount(0);
+  }, [selectedShowtime?.id]);
+
+  // Bộ đếm lùi thời gian giữ ghế dựa trên holdExpiresAt thật từ server
+  useEffect(() => {
+    if (!holdExpiresAt) {
+      setHoldCountdown(0);
+      return;
+    }
+
+    const computeRemaining = () => {
+      const targetMs = new Date(holdExpiresAt).getTime();
+      if (isNaN(targetMs)) return 0;
+      return Math.max(0, Math.floor((targetMs - Date.now()) / 1000));
+    };
+
+    setHoldCountdown(computeRemaining());
     const interval = setInterval(() => {
-      setHoldCountdown((prev) => (prev > 0 ? prev - 1 : 0));
+      setHoldCountdown(computeRemaining());
     }, 1000);
     return () => clearInterval(interval);
-  }, [isHolding, holdCountdown]);
+  }, [holdExpiresAt]);
 
-  // Thao tác với ghế ngồi
+  // Thao tác với ghế ngồi (trả về { ok, message } để UI hiển thị lỗi inline nếu vượt quá 10 ghế)
   const toggleSeat = (seat) => {
+    const targetId = seat.seatId ?? seat.id;
+    let exceededLimit = false;
+
     setSelectedSeats((prev) => {
-      const exists = prev.some((s) => s.id === seat.id);
+      const exists = prev.some((s) => (s.seatId ?? s.id) === targetId);
       if (exists) {
-        return prev.filter((s) => s.id !== seat.id);
+        return prev.filter((s) => (s.seatId ?? s.id) !== targetId);
       }
       if (prev.length >= 10) {
-        alert('Bạn chỉ có thể chọn tối đa 10 ghế trong một đơn đặt (Quy tắc BR-BOOK-01)!');
+        exceededLimit = true;
         return prev;
       }
       return [...prev, seat];
     });
+
+    if (exceededLimit) {
+      return { ok: false, message: 'Bạn chỉ có thể chọn tối đa 10 ghế trong một đơn đặt.' };
+    }
+    return { ok: true };
   };
 
   // Thao tác số lượng đồ ăn (nhận cả foodId kiểu số hoặc chuỗi)
@@ -264,12 +226,17 @@ export const BookingProvider = ({ children }) => {
 
   const foodTotalQuantity = Object.values(selectedFoods).reduce((sum, qty) => sum + qty, 0);
 
-  const grandTotal = seatTotal + foodTotal;
+  const grandTotal = Math.max(0, seatTotal + foodTotal - discountAmount);
 
   const resetBooking = () => {
     setSelectedSeats([]);
     setSelectedFoods({});
-    setHoldCountdown(300);
+    setHolderToken(null);
+    setHoldExpiresAt(null);
+    setHoldCountdown(0);
+    setCurrentBooking(null);
+    setAppliedPromoCode('');
+    setDiscountAmount(0);
   };
 
   return (
@@ -288,12 +255,20 @@ export const BookingProvider = ({ children }) => {
         selectedSeats,
         setSelectedSeats,
         toggleSeat,
-        orderId,
-        setOrderId,
+        holderToken,
+        setHolderToken,
+        holdExpiresAt,
+        setHoldExpiresAt,
         holdCountdown,
         setHoldCountdown,
-        isHolding,
-        setIsHolding,
+        isHolding: Boolean(holderToken && holdCountdown > 0),
+        currentBooking,
+        setCurrentBooking,
+        orderId: currentBooking?.bookingId ?? null,
+        appliedPromoCode,
+        setAppliedPromoCode,
+        discountAmount,
+        setDiscountAmount,
         seatTotal,
         foodTotal,
         foodTotalQuantity,
@@ -301,7 +276,9 @@ export const BookingProvider = ({ children }) => {
         resetBooking,
         DEFAULT_FOODS: foodsCatalog,
         foodsCatalog,
-        loadingFoodsCatalog
+        loadingFoodsCatalog,
+        foodsError,
+        refreshFoodsCatalog
       }}
     >
       {children}

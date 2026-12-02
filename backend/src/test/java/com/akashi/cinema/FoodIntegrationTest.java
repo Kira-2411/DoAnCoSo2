@@ -49,6 +49,7 @@ class FoodIntegrationTest {
     private JdbcTemplate jdbcTemplate;
 
     private final List<Integer> createdTestFoodIds = new ArrayList<>();
+    private List<java.util.Map<String, Object>> seedFoodsSnapshot = new ArrayList<>();
 
     private User adminUser;
     private User staffUser;
@@ -56,9 +57,10 @@ class FoodIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        seedFoodsSnapshot = jdbcTemplate.queryForList(
+                "SELECT food_id, is_available FROM foods WHERE food_id <= 5"
+        );
         jdbcTemplate.update("UPDATE foods SET is_available = 1 WHERE food_id <= 5");
-        jdbcTemplate.update("DELETE FROM booking_foods WHERE food_id > 5");
-        jdbcTemplate.update("DELETE FROM foods WHERE food_id > 5");
 
         adminUser = userRepository.findByEmail("admin@example.com").orElse(null);
         staffUser = userRepository.findByEmail("staff@example.com").orElse(null);
@@ -72,6 +74,14 @@ class FoodIntegrationTest {
             jdbcTemplate.update("DELETE FROM foods WHERE food_id = ?", foodId);
         }
         createdTestFoodIds.clear();
+
+        for (java.util.Map<String, Object> row : seedFoodsSnapshot) {
+            jdbcTemplate.update(
+                    "UPDATE foods SET is_available = ? WHERE food_id = ?",
+                    row.get("is_available"), row.get("food_id")
+            );
+        }
+        seedFoodsSnapshot.clear();
     }
 
     @Test

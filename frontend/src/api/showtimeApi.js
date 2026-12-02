@@ -7,8 +7,9 @@ export const showtimeApi = {
   },
 
   // Lấy sơ đồ ghế và trạng thái ghế của suất chiếu
-  getSeatsByShowtime: (showtimeId) => {
-    return axiosClient.get(`/showtimes/${showtimeId}/seats`);
+  getSeatsByShowtime: (showtimeId, holderToken) => {
+    const params = holderToken ? { holderToken } : {};
+    return axiosClient.get(`/showtimes/${showtimeId}/seats`, { params });
   },
 };
 

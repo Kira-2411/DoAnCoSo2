@@ -40,5 +40,7 @@ public interface BookingRepository extends JpaRepository<Booking, Integer> {
               AND b.bookingStatus = com.akashi.cinema.enums.BookingStatus.PENDING
             """)
     java.util.List<Booking> findPendingBookingsByShowId(@Param("showId") Integer showId);
+
+    boolean existsByBookingCode(String bookingCode);
 }
 

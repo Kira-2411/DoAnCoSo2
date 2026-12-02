@@ -81,16 +81,22 @@ class ShowtimeIntegrationTest {
     private User customerUser;
 
     private final List<Integer> createdTestShowIds = new ArrayList<>();
+    private List<java.util.Map<String, Object>> seedShowtimesSnapshot = new ArrayList<>();
+    private List<java.util.Map<String, Object>> seedMoviesSnapshot = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
-        // Dọn dẹp dữ liệu test cũ nếu có
-        jdbcTemplate.update("DELETE FROM seat_holds WHERE show_id > 9");
-        jdbcTemplate.update("DELETE FROM booking_seats WHERE booking_id IN (SELECT booking_id FROM bookings WHERE show_id > 9)");
-        jdbcTemplate.update("DELETE FROM booking_foods WHERE booking_id IN (SELECT booking_id FROM bookings WHERE show_id > 9)");
-        jdbcTemplate.update("DELETE FROM payments WHERE booking_id IN (SELECT booking_id FROM bookings WHERE show_id > 9)");
-        jdbcTemplate.update("DELETE FROM bookings WHERE show_id > 9");
-        jdbcTemplate.update("DELETE FROM showtimes WHERE show_id > 9");
+        seedMoviesSnapshot = jdbcTemplate.queryForList(
+                "SELECT movie_id, is_active, movie_status FROM movies WHERE movie_id BETWEEN 1 AND 5"
+        );
+        jdbcTemplate.update("UPDATE movies SET is_active = 1 WHERE movie_id BETWEEN 1 AND 5");
+        jdbcTemplate.update("UPDATE movies SET movie_status = 'NOW_SHOWING' WHERE movie_id IN (1, 2, 3)");
+        jdbcTemplate.update("UPDATE movies SET movie_status = 'COMING_SOON' WHERE movie_id = 4");
+        jdbcTemplate.update("UPDATE movies SET movie_status = 'ENDED' WHERE movie_id = 5");
+
+        seedShowtimesSnapshot = jdbcTemplate.queryForList(
+                "SELECT show_id, is_active FROM showtimes WHERE show_id <= 9"
+        );
         jdbcTemplate.update("UPDATE showtimes SET is_active = true WHERE show_id <= 9");
 
         // Lấy ngày thực tế của suất chiếu số 1 từ V2__seed_dev_data.sql
@@ -114,6 +120,22 @@ class ShowtimeIntegrationTest {
             jdbcTemplate.update("DELETE FROM showtimes WHERE show_id = ?", showId);
         }
         createdTestShowIds.clear();
+
+        for (java.util.Map<String, Object> row : seedShowtimesSnapshot) {
+            jdbcTemplate.update(
+                    "UPDATE showtimes SET is_active = ? WHERE show_id = ?",
+                    row.get("is_active"), row.get("show_id")
+            );
+        }
+        seedShowtimesSnapshot.clear();
+
+        for (java.util.Map<String, Object> row : seedMoviesSnapshot) {
+            jdbcTemplate.update(
+                    "UPDATE movies SET is_active = ?, movie_status = ? WHERE movie_id = ?",
+                    row.get("is_active"), row.get("movie_status"), row.get("movie_id")
+            );
+        }
+        seedMoviesSnapshot.clear();
     }
 
     private Showtime createTestShowtime(int movieId, int roomId, LocalDateTime startTime,
@@ -616,6 +638,66 @@ class ShowtimeIntegrationTest {
                 .andExpect(jsonPath("$[0].roomId").isNumber())
                 .andExpect(jsonPath("$[0].roomName").isNotEmpty())
                 .andExpect(jsonPath("$[0].isActive").value(true));
+    }
+
+    @Test
+    @DisplayName("18. GET /api/showtimes/{id}/seats (Public): trả sơ đồ 96 ghế thật kèm giá và trạng thái AVAILABLE/HELD/SOLD")
+    void getShowtimeSeats_Public_ReturnsRealSeatMapWithPricesAndStatus() throws Exception {
+        LocalDate futureDate = LocalDate.now().plusDays(25);
+        LocalDateTime start = futureDate.atTime(18, 0, 0);
+        Showtime showtime = createTestShowtime(1, 1, start, start.plusMinutes(135), new BigDecimal("1.10"), true);
+
+        // Lấy seat đầu tiên của phòng 1 (A01 - STANDARD, base_price = 60000 -> 66000) và seat thứ 2 (A02)
+        Integer seat1Id = jdbcTemplate.queryForObject(
+                "SELECT seat_id FROM seats WHERE room_id = 1 AND row_num = 1 AND col_num = 1", Integer.class);
+        Integer seat2Id = jdbcTemplate.queryForObject(
+                "SELECT seat_id FROM seats WHERE room_id = 1 AND row_num = 1 AND col_num = 2", Integer.class);
+
+        // Tạo 1 booking PAID gắn seat1 -> SOLD
+        Booking paidBooking = Booking.builder()
+                .bookingCode("SEAT-" + java.util.UUID.randomUUID().toString().substring(0, 8))
+                .user(customerUser)
+                .showtime(showtime)
+                .channel(BookingChannel.ONLINE)
+                .discountAmount(0L)
+                .totalPrice(66000L)
+                .bookingStatus(BookingStatus.PAID)
+                .bookingTime(LocalDateTime.now())
+                .build();
+        paidBooking = bookingRepository.save(paidBooking);
+        jdbcTemplate.update(
+                "INSERT INTO booking_seats (booking_id, show_id, seat_id, price) VALUES (?, ?, ?, ?)",
+                paidBooking.getBookingId(), showtime.getShowId(), seat1Id, 66000L
+        );
+
+        // Tạo 1 seat_hold còn hạn gắn seat2 -> HELD (dùng đúng múi giờ Việt Nam để chạy chuẩn trên CI UTC)
+        LocalDateTime nowVn = LocalDateTime.now(com.akashi.cinema.config.TimeConfig.VIETNAM_ZONE);
+        jdbcTemplate.update(
+                "INSERT INTO seat_holds (show_id, seat_id, holder_token, price, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                showtime.getShowId(), seat2Id, "my-test-token-123", 66000L,
+                nowVn.plusMinutes(10), nowVn
+        );
+
+        mockMvc.perform(get("/api/showtimes/" + showtime.getShowId() + "/seats")
+                        .param("holderToken", "my-test-token-123"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.showId").value(showtime.getShowId()))
+                .andExpect(jsonPath("$.roomId").value(1))
+                .andExpect(jsonPath("$.seats", hasSize(96)))
+                .andExpect(jsonPath("$.seats[0].label").value("A01"))
+                .andExpect(jsonPath("$.seats[0].seatType").value("STANDARD"))
+                .andExpect(jsonPath("$.seats[0].price").value(66000))
+                .andExpect(jsonPath("$.seats[0].status").value("SOLD"))
+                .andExpect(jsonPath("$.seats[1].label").value("A02"))
+                .andExpect(jsonPath("$.seats[1].status").value("HELD"))
+                .andExpect(jsonPath("$.seats[1].heldByMe").value(true))
+                .andExpect(jsonPath("$.seats[2].label").value("A03"))
+                .andExpect(jsonPath("$.seats[2].status").value("AVAILABLE"));
+
+        // Gọi với showId không tồn tại -> 404
+        mockMvc.perform(get("/api/showtimes/999999/seats"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
     }
 }
 

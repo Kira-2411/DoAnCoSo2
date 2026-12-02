@@ -30,6 +30,8 @@ public class ShowtimeResponse {
     private BigDecimal priceMultiplier;
     private Boolean isActive;
     private Boolean hasPaidBookings;
+    private Integer totalSeats;
+    private Integer availableSeats;
 
     public ShowtimeResponse() {
     }
@@ -38,6 +40,14 @@ public class ShowtimeResponse {
                             Integer duration, String genre, Integer roomId, String roomName,
                             LocalDateTime startTime, LocalDateTime endTime, BigDecimal priceMultiplier,
                             Boolean isActive, Boolean hasPaidBookings) {
+        this(showId, movieId, movieTitle, ageLimit, duration, genre, roomId, roomName,
+                startTime, endTime, priceMultiplier, isActive, hasPaidBookings, null, null);
+    }
+
+    public ShowtimeResponse(Integer showId, Integer movieId, String movieTitle, AgeLimit ageLimit,
+                            Integer duration, String genre, Integer roomId, String roomName,
+                            LocalDateTime startTime, LocalDateTime endTime, BigDecimal priceMultiplier,
+                            Boolean isActive, Boolean hasPaidBookings, Integer totalSeats, Integer availableSeats) {
         this.showId = showId;
         this.movieId = movieId;
         this.movieTitle = movieTitle;
@@ -51,6 +61,8 @@ public class ShowtimeResponse {
         this.priceMultiplier = priceMultiplier != null ? priceMultiplier.setScale(2, RoundingMode.HALF_UP) : null;
         this.isActive = isActive;
         this.hasPaidBookings = hasPaidBookings;
+        this.totalSeats = totalSeats;
+        this.availableSeats = availableSeats;
     }
 
     public static Builder builder() {
@@ -58,10 +70,14 @@ public class ShowtimeResponse {
     }
 
     public static ShowtimeResponse from(Showtime showtime) {
-        return from(showtime, false);
+        return from(showtime, false, null, null);
     }
 
     public static ShowtimeResponse from(Showtime showtime, Boolean hasPaidBookings) {
+        return from(showtime, hasPaidBookings, null, null);
+    }
+
+    public static ShowtimeResponse from(Showtime showtime, Boolean hasPaidBookings, Integer totalSeats, Integer availableSeats) {
         if (showtime == null) {
             return null;
         }
@@ -82,6 +98,8 @@ public class ShowtimeResponse {
                 .priceMultiplier(showtime.getPriceMultiplier())
                 .isActive(showtime.getIsActive())
                 .hasPaidBookings(hasPaidBookings)
+                .totalSeats(totalSeats)
+                .availableSeats(availableSeats)
                 .build();
     }
 
@@ -189,6 +207,22 @@ public class ShowtimeResponse {
         this.hasPaidBookings = hasPaidBookings;
     }
 
+    public Integer getTotalSeats() {
+        return totalSeats;
+    }
+
+    public void setTotalSeats(Integer totalSeats) {
+        this.totalSeats = totalSeats;
+    }
+
+    public Integer getAvailableSeats() {
+        return availableSeats;
+    }
+
+    public void setAvailableSeats(Integer availableSeats) {
+        this.availableSeats = availableSeats;
+    }
+
     public static class Builder {
         private Integer showId;
         private Integer movieId;
@@ -203,6 +237,8 @@ public class ShowtimeResponse {
         private BigDecimal priceMultiplier;
         private Boolean isActive;
         private Boolean hasPaidBookings;
+        private Integer totalSeats;
+        private Integer availableSeats;
 
         public Builder showId(Integer showId) {
             this.showId = showId;
@@ -269,9 +305,20 @@ public class ShowtimeResponse {
             return this;
         }
 
+        public Builder totalSeats(Integer totalSeats) {
+            this.totalSeats = totalSeats;
+            return this;
+        }
+
+        public Builder availableSeats(Integer availableSeats) {
+            this.availableSeats = availableSeats;
+            return this;
+        }
+
         public ShowtimeResponse build() {
             return new ShowtimeResponse(showId, movieId, movieTitle, ageLimit, duration, genre,
-                    roomId, roomName, startTime, endTime, priceMultiplier, isActive, hasPaidBookings);
+                    roomId, roomName, startTime, endTime, priceMultiplier, isActive, hasPaidBookings,
+                    totalSeats, availableSeats);
         }
     }
 }

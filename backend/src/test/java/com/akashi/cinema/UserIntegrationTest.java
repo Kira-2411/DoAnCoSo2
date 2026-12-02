@@ -56,7 +56,6 @@ class UserIntegrationTest {
     @BeforeEach
     void setUp() {
         jdbcTemplate.update("DELETE FROM users WHERE email LIKE 'admin2_%' OR email LIKE 'locked_%'");
-        jdbcTemplate.update("UPDATE users SET is_active = 0 WHERE role = 'ADMIN' AND email != 'admin@example.com'");
 
         adminUser = userRepository.findByEmail("admin@example.com").orElseThrow();
         staffUser = userRepository.findByEmail("staff@example.com").orElseThrow();
@@ -212,29 +211,46 @@ class UserIntegrationTest {
     @Test
     @DisplayName("7. BR-ROLE-04: Không được hạ quyền Admin cuối cùng của hệ thống")
     void updateUserRole_CannotDemoteLastActiveAdmin() throws Exception {
+        // Lưu lại danh sách các Admin thật khác đang active (nếu có) để khôi phục ngay sau khi test chạy xong
+        List<Integer> otherActiveAdminIds = jdbcTemplate.queryForList(
+                "SELECT user_id FROM users WHERE role = 'ADMIN' AND is_active = 1 AND user_id != ?",
+                Integer.class,
+                adminUser.getUserId()
+        );
+
         // Tạo thêm admin2 để có token hợp lệ của Admin gọi API
         String uniqueEmail = "admin2_" + UUID.randomUUID().toString().substring(0, 6) + "@example.com";
         User secondAdmin = createTestUser("Admin 2", uniqueEmail, Role.ADMIN, true);
         String secondAdminToken = jwtTokenProvider.generateToken(secondAdmin);
 
-        // Vô hiệu hóa secondAdmin để secondAdmin không còn là admin active -> hệ thống chỉ còn đúng 1 active admin là adminUser
-        secondAdmin.setIsActive(false);
-        userRepository.saveAndFlush(secondAdmin);
+        try {
+            // Tạm vô hiệu hóa các admin khác để hệ thống chỉ còn đúng 1 active admin là adminUser
+            for (Integer id : otherActiveAdminIds) {
+                jdbcTemplate.update("UPDATE users SET is_active = 0 WHERE user_id = ?", id);
+            }
+            secondAdmin.setIsActive(false);
+            userRepository.saveAndFlush(secondAdmin);
 
-        // secondAdmin dùng token để cố hạ quyền adminUser (Admin active duy nhất còn lại)
-        String body = """
-                {
-                  "role": "STAFF"
-                }
-                """;
+            // secondAdmin dùng token để cố hạ quyền adminUser (Admin active duy nhất còn lại)
+            String body = """
+                    {
+                      "role": "STAFF"
+                    }
+                    """;
 
-        mockMvc.perform(patch("/api/users/" + adminUser.getUserId() + "/role")
-                        .header("Authorization", "Bearer " + secondAdminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
-                .andExpect(jsonPath("$.message").value("Không thể hạ quyền Admin cuối cùng của hệ thống"));
+            mockMvc.perform(patch("/api/users/" + adminUser.getUserId() + "/role")
+                            .header("Authorization", "Bearer " + secondAdminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+                    .andExpect(jsonPath("$.message").value("Không thể hạ quyền Admin cuối cùng của hệ thống"));
+        } finally {
+            // Luôn khôi phục lại trạng thái active cho toàn bộ tài khoản Admin thật khác
+            for (Integer id : otherActiveAdminIds) {
+                jdbcTemplate.update("UPDATE users SET is_active = 1 WHERE user_id = ?", id);
+            }
+        }
     }
 
     @Test

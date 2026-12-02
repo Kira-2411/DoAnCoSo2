@@ -17,5 +17,10 @@ public interface BookingSeatRepository extends JpaRepository<BookingSeat, Intege
             "WHERE bs.booking.bookingId IN :bookingIds " +
             "ORDER BY s.rowNum ASC, s.colNum ASC")
     List<BookingSeat> findByBookingIdsWithSeat(@Param("bookingIds") Collection<Integer> bookingIds);
+
+    long countByShowtimeShowId(Integer showId);
+
+    @Query("SELECT bs.seat.seatId FROM BookingSeat bs WHERE bs.showtime.showId = :showId")
+    List<Integer> findSoldSeatIdsByShowId(@Param("showId") Integer showId);
 }
 
