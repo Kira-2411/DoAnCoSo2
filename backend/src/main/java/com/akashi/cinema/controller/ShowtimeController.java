@@ -3,6 +3,7 @@ package com.akashi.cinema.controller;
 import com.akashi.cinema.dto.request.CreateShowtimeRequest;
 import com.akashi.cinema.dto.request.UpdateShowtimeRequest;
 import com.akashi.cinema.dto.response.ShowtimeResponse;
+import com.akashi.cinema.dto.response.ShowtimeSeatsResponse;
 import com.akashi.cinema.service.ShowtimeService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -46,6 +47,15 @@ public class ShowtimeController {
     @GetMapping("/{id}")
     public ResponseEntity<ShowtimeResponse> getShowtimeById(@PathVariable("id") Integer id) {
         ShowtimeResponse response = showtimeService.getShowtimeById(id);
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/{id}/seats")
+    public ResponseEntity<ShowtimeSeatsResponse> getShowtimeSeats(
+            @PathVariable("id") Integer id,
+            @RequestParam(name = "holderToken", required = false) String holderToken
+    ) {
+        ShowtimeSeatsResponse response = showtimeService.getShowtimeSeats(id, holderToken);
         return ResponseEntity.ok(response);
     }
 

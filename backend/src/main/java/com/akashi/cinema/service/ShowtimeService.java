@@ -4,9 +4,14 @@ import com.akashi.cinema.config.TimeConfig;
 import com.akashi.cinema.dto.request.CreateShowtimeRequest;
 import com.akashi.cinema.dto.request.UpdateShowtimeRequest;
 import com.akashi.cinema.dto.response.ShowtimeResponse;
+import com.akashi.cinema.dto.response.ShowtimeSeatItemResponse;
+import com.akashi.cinema.dto.response.ShowtimeSeatsResponse;
 import com.akashi.cinema.entity.Booking;
 import com.akashi.cinema.entity.Movie;
 import com.akashi.cinema.entity.Room;
+import com.akashi.cinema.entity.Seat;
+import com.akashi.cinema.entity.SeatHold;
+import com.akashi.cinema.entity.SeatType;
 import com.akashi.cinema.entity.Showtime;
 import com.akashi.cinema.enums.BookingStatus;
 import com.akashi.cinema.enums.MovieStatus;
@@ -25,9 +30,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 public class ShowtimeService {
@@ -124,6 +134,64 @@ public class ShowtimeService {
                 .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Không tìm thấy suất chiếu"));
         LocalDateTime now = LocalDateTime.now(TimeConfig.VIETNAM_ZONE);
         return toResponse(showtime, now);
+    }
+
+    @Transactional(readOnly = true)
+    public ShowtimeSeatsResponse getShowtimeSeats(Integer showId, String holderToken) {
+        Showtime showtime = showtimeRepository.findByIdWithMovieAndRoom(showId)
+                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Không tìm thấy suất chiếu"));
+
+        Room room = showtime.getRoom();
+        LocalDateTime now = LocalDateTime.now(TimeConfig.VIETNAM_ZONE);
+        BigDecimal multiplier = showtime.getPriceMultiplier() != null
+                ? showtime.getPriceMultiplier()
+                : BigDecimal.ONE;
+
+        List<Seat> seats = seatRepository.findActiveByRoomIdWithType(room.getRoomId());
+        Set<Integer> soldSeatIds = new HashSet<>(bookingSeatRepository.findSoldSeatIdsByShowId(showId));
+
+        Map<Integer, SeatHold> activeHoldsBySeatId = new HashMap<>();
+        for (SeatHold hold : seatHoldRepository.findActiveHoldsByShowId(showId, now)) {
+            if (hold.getSeat() != null) {
+                activeHoldsBySeatId.put(hold.getSeat().getSeatId(), hold);
+            }
+        }
+
+        List<ShowtimeSeatItemResponse> seatItems = seats.stream().map(seat -> {
+            SeatType seatType = seat.getSeatType();
+            long basePrice = seatType != null && seatType.getBasePrice() != null ? seatType.getBasePrice() : 0L;
+            long computedPrice = BigDecimal.valueOf(basePrice)
+                    .multiply(multiplier)
+                    .setScale(0, RoundingMode.HALF_UP)
+                    .longValue();
+
+            String status;
+            Boolean heldByMe = null;
+            if (soldSeatIds.contains(seat.getSeatId())) {
+                status = "SOLD";
+            } else if (activeHoldsBySeatId.containsKey(seat.getSeatId())) {
+                status = "HELD";
+                SeatHold hold = activeHoldsBySeatId.get(seat.getSeatId());
+                heldByMe = holderToken != null && !holderToken.isBlank()
+                        && holderToken.equals(hold.getHolderToken());
+            } else {
+                status = "AVAILABLE";
+            }
+
+            return ShowtimeSeatItemResponse.builder()
+                    .seatId(seat.getSeatId())
+                    .label(seat.getFormattedLabel())
+                    .rowNum(seat.getRowNum())
+                    .colNum(seat.getColNum())
+                    .seatType(seatType != null ? seatType.getCode() : "STANDARD")
+                    .peopleCount(seatType != null ? seatType.getPeopleCount() : 1)
+                    .price(computedPrice)
+                    .status(status)
+                    .heldByMe(heldByMe)
+                    .build();
+        }).toList();
+
+        return new ShowtimeSeatsResponse(showId, room.getRoomId(), room.getRoomName(), seatItems);
     }
 
     @Transactional
