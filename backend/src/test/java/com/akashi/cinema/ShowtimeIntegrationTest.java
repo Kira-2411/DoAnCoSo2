@@ -670,11 +670,12 @@ class ShowtimeIntegrationTest {
                 paidBooking.getBookingId(), showtime.getShowId(), seat1Id, 66000L
         );
 
-        // Tạo 1 seat_hold còn hạn gắn seat2 -> HELD
+        // Tạo 1 seat_hold còn hạn gắn seat2 -> HELD (dùng đúng múi giờ Việt Nam để chạy chuẩn trên CI UTC)
+        LocalDateTime nowVn = LocalDateTime.now(com.akashi.cinema.config.TimeConfig.VIETNAM_ZONE);
         jdbcTemplate.update(
                 "INSERT INTO seat_holds (show_id, seat_id, holder_token, price, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)",
                 showtime.getShowId(), seat2Id, "my-test-token-123", 66000L,
-                LocalDateTime.now().plusMinutes(10), LocalDateTime.now()
+                nowVn.plusMinutes(10), nowVn
         );
 
         mockMvc.perform(get("/api/showtimes/" + showtime.getShowId() + "/seats")
