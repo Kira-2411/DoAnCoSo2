@@ -22,6 +22,7 @@ const BookingSeatPage = () => {
     holderToken,
     setHolderToken,
     setHoldExpiresAt,
+    holdCountdown,
   } = useBooking();
 
   const [seats, setSeats] = useState([]);
@@ -189,8 +190,8 @@ const BookingSeatPage = () => {
       {/* 1. Header */}
       <Header />
 
-      {/* 2. Stepper tiến trình (Bước 4 active) */}
-      <BookingStepper currentStep={4} showTimer={false} />
+      {/* 2. Stepper tiến trình (Bước 4 active; đồng hồ chạy ngay khi chọn ghế đầu tiên) */}
+      <BookingStepper currentStep={4} showTimer={holdCountdown > 0} />
 
       {/* Main Container */}
       <main className="max-w-6xl mx-auto px-4 w-full flex-1">

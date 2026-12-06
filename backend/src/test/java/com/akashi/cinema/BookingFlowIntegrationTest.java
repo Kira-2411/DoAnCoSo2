@@ -285,4 +285,64 @@ class BookingFlowIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_PROMO"));
     }
+
+    @Test
+    @DisplayName("4. POST /api/bookings/{id}/cancel: keepSeatHolds=true giữ ghế để sửa đơn, keepSeatHolds=false nhả sạch ghế")
+    void cancelPendingBooking_KeepOrReleaseSeatHolds_WorksCorrectly() throws Exception {
+        Showtime showtime = createFutureShowtime(new BigDecimal("1.00"));
+        Integer seat1Id = jdbcTemplate.queryForObject(
+                "SELECT seat_id FROM seats WHERE room_id = 1 AND row_num = 1 AND col_num = 7", Integer.class);
+        String customerToken = jwtTokenProvider.generateToken(customerUser);
+
+        // 1. Giữ ghế và tạo đơn PENDING 1
+        String holdRes = mockMvc.perform(post("/api/seat-holds")
+                        .header("Authorization", "Bearer " + customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"showId\":" + showtime.getShowId() + ",\"seatIds\":[" + seat1Id + "]}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String holderToken = JsonPath.read(holdRes, "$.holderToken");
+
+        String bookingBody = "{\"showId\":" + showtime.getShowId() + ",\"holderToken\":\"" + holderToken + "\"}";
+        String createRes1 = mockMvc.perform(post("/api/bookings")
+                        .header("Authorization", "Bearer " + customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bookingBody))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Integer bookingId1 = JsonPath.read(createRes1, "$.bookingId");
+
+        // 2. Hủy đơn 1 với keepSeatHolds=true (quay lại chỉnh sửa đơn)
+        mockMvc.perform(post("/api/bookings/" + bookingId1 + "/cancel?keepSeatHolds=true")
+                        .header("Authorization", "Bearer " + customerToken))
+                .andExpect(status().isNoContent());
+
+        String status1 = jdbcTemplate.queryForObject(
+                "SELECT booking_status FROM bookings WHERE booking_id = ?", String.class, bookingId1);
+        assertThat(status1).isEqualTo("CANCELLED");
+
+        Integer unboundHolds = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM seat_holds WHERE show_id = ? AND holder_token = ? AND booking_id IS NULL",
+                Integer.class, showtime.getShowId(), holderToken);
+        assertThat(unboundHolds).isEqualTo(1);
+
+        // 3. Tạo lại đơn PENDING 2 từ chính ghế đang giữ đó -> thành công
+        String createRes2 = mockMvc.perform(post("/api/bookings")
+                        .header("Authorization", "Bearer " + customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(bookingBody))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Integer bookingId2 = JsonPath.read(createRes2, "$.bookingId");
+
+        // 4. Hủy đơn 2 với keepSeatHolds=false (thoát giữa chừng) -> xóa sạch seat_holds
+        mockMvc.perform(post("/api/bookings/" + bookingId2 + "/cancel?keepSeatHolds=false")
+                        .header("Authorization", "Bearer " + customerToken))
+                .andExpect(status().isNoContent());
+
+        Integer remainingHolds = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM seat_holds WHERE show_id = ? AND holder_token = ?",
+                Integer.class, showtime.getShowId(), holderToken);
+        assertThat(remainingHolds).isEqualTo(0);
+    }
 }

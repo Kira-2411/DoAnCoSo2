@@ -30,6 +30,18 @@ export const bookingApi = {
   getBookingById: (bookingId) => {
     return axiosClient.get(`/bookings/${bookingId}`);
   },
+
+  // Tạo thông tin chuyển khoản VietQR SePay cho đơn PENDING
+  createBankTransfer: (bookingId) => {
+    return axiosClient.post('/payments/bank-transfer', { bookingId });
+  },
+
+  // Hủy đơn PENDING (keepSeatHolds=true khi quay lại chỉnh sửa đơn, false khi thoát giữa chừng)
+  cancelBooking: (bookingId, keepSeatHolds = false) => {
+    return axiosClient.post(`/bookings/${bookingId}/cancel`, null, {
+      params: { keepSeatHolds },
+    });
+  },
 };
 
 export default bookingApi;

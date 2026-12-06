@@ -27,6 +27,7 @@ public class BookingService {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final BookingRepository bookingRepository;
+    private final BookingSeatRepository bookingSeatRepository;
     private final BookingFoodRepository bookingFoodRepository;
     private final ShowtimeRepository showtimeRepository;
     private final SeatHoldRepository seatHoldRepository;
@@ -36,6 +37,7 @@ public class BookingService {
     private final PricingService pricingService;
 
     public BookingService(BookingRepository bookingRepository,
+                          BookingSeatRepository bookingSeatRepository,
                           BookingFoodRepository bookingFoodRepository,
                           ShowtimeRepository showtimeRepository,
                           SeatHoldRepository seatHoldRepository,
@@ -44,6 +46,7 @@ public class BookingService {
                           UserRepository userRepository,
                           PricingService pricingService) {
         this.bookingRepository = bookingRepository;
+        this.bookingSeatRepository = bookingSeatRepository;
         this.bookingFoodRepository = bookingFoodRepository;
         this.showtimeRepository = showtimeRepository;
         this.seatHoldRepository = seatHoldRepository;
@@ -159,14 +162,26 @@ public class BookingService {
         Showtime showtime = showtimeRepository.findByIdWithMovieAndRoom(booking.getShowtime().getShowId())
                 .orElse(booking.getShowtime());
 
-        List<SeatHold> holds = seatHoldRepository.findByBookingIdsWithSeat(List.of(bookingId));
-        List<SeatHoldResponse.HeldSeatItem> seatItems = holds.stream()
-                .map(sh -> new SeatHoldResponse.HeldSeatItem(
-                        sh.getSeat().getSeatId(),
-                        sh.getSeat().getFormattedLabel(),
-                        sh.getPrice()
-                ))
-                .toList();
+        List<BookingSeat> paidSeats = bookingSeatRepository.findByBookingIdsWithSeat(List.of(bookingId));
+        List<SeatHoldResponse.HeldSeatItem> seatItems;
+        if (!paidSeats.isEmpty()) {
+            seatItems = paidSeats.stream()
+                    .map(bs -> new SeatHoldResponse.HeldSeatItem(
+                            bs.getSeat().getSeatId(),
+                            bs.getSeat().getFormattedLabel(),
+                            bs.getPrice()
+                    ))
+                    .toList();
+        } else {
+            List<SeatHold> holds = seatHoldRepository.findByBookingIdsWithSeat(List.of(bookingId));
+            seatItems = holds.stream()
+                    .map(sh -> new SeatHoldResponse.HeldSeatItem(
+                            sh.getSeat().getSeatId(),
+                            sh.getSeat().getFormattedLabel(),
+                            sh.getPrice()
+                    ))
+                    .toList();
+        }
 
         long seatSubtotal = seatItems.stream().mapToLong(SeatHoldResponse.HeldSeatItem::getPrice).sum();
 
@@ -205,6 +220,40 @@ public class BookingService {
                 booking.getExpiresAt(),
                 booking.getBookingTime()
         );
+    }
+
+    @Transactional
+    public void cancelPendingBooking(Integer bookingId, boolean keepSeatHolds, Integer currentUserId, Role currentRole) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Không tìm thấy đơn đặt vé"));
+
+        boolean isPrivileged = currentRole == Role.ADMIN || currentRole == Role.STAFF;
+        boolean isOwner = booking.getUser() != null && booking.getUser().getUserId().equals(currentUserId);
+        if (!isPrivileged && !isOwner) {
+            throw new AppException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Không tìm thấy đơn đặt vé");
+        }
+
+        if (booking.getBookingStatus() == BookingStatus.PAID) {
+            throw new AppException(HttpStatus.CONFLICT, "BOOKING_ALREADY_PAID", "Đơn đặt vé đã thanh toán, không thể hủy");
+        }
+        if (booking.getBookingStatus() != BookingStatus.PENDING) {
+            return;
+        }
+
+        LocalDateTime now = LocalDateTime.now(TimeConfig.VIETNAM_ZONE);
+        booking.setBookingStatus(BookingStatus.CANCELLED);
+        booking.setUpdatedAt(now);
+        bookingRepository.save(booking);
+
+        if (keepSeatHolds) {
+            List<SeatHold> holds = seatHoldRepository.findByBookingIdsWithSeat(List.of(bookingId));
+            for (SeatHold hold : holds) {
+                hold.setBooking(null);
+                seatHoldRepository.save(hold);
+            }
+        } else {
+            seatHoldRepository.deleteByBookingId(bookingId);
+        }
     }
 
     private ComputedBooking computeBooking(BookingPreviewRequest request, LocalDateTime now) {

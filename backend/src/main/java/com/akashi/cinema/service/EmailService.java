@@ -66,6 +66,38 @@ public class EmailService {
         }
     }
 
+    @Async
+    public void sendBookingTicketEmail(String toEmail, String bookingCode, String movieTitle,
+                                       String roomName, String showtimeFormatted, String seatsText,
+                                       long totalPrice) {
+        if (toEmail == null || toEmail.isBlank()) {
+            return;
+        }
+        try {
+            SimpleMailMessage message = new SimpleMailMessage();
+            if (fromEmail != null && !fromEmail.isBlank()) {
+                message.setFrom(fromEmail);
+            }
+            message.setTo(toEmail);
+            message.setSubject("Vé điện tử Akashi Cinema - Mã đơn " + bookingCode);
+            message.setText("Chào bạn,\n\n"
+                    + "Cảm ơn bạn đã đặt vé tại Akashi Cinema! Đơn hàng của bạn đã được thanh toán thành công.\n\n"
+                    + "THÔNG TIN VÉ ĐIỆN TỬ:\n"
+                    + "- Mã đặt vé: " + bookingCode + "\n"
+                    + "- Phim: " + movieTitle + "\n"
+                    + "- Suất chiếu: " + showtimeFormatted + "\n"
+                    + "- Phòng chiếu: " + roomName + "\n"
+                    + "- Ghế ngồi: " + seatsText + "\n"
+                    + "- Tổng thanh toán: " + String.format("%,d", totalPrice) + " đ\n\n"
+                    + "Vui lòng xuất trình mã đặt vé " + bookingCode + " tại quầy soát vé trước giờ chiếu.\n\n"
+                    + "Chúc bạn có buổi xem phim thật vui vẻ!\n"
+                    + "Đội ngũ Akashi Cinema");
+            mailSender.send(message);
+        } catch (Exception ex) {
+            log.error("Failed to send booking ticket email for code={} to={}", bookingCode, maskEmail(toEmail), ex);
+        }
+    }
+
     private String maskEmail(String email) {
         if (email == null || !email.contains("@")) return "***";
         int atIdx = email.indexOf('@');

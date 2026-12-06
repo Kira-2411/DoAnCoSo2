@@ -32,6 +32,7 @@ const BookingFoodPage = () => {
     refreshFoodsCatalog,
     foodTotal,
     foodTotalQuantity,
+    holdCountdown,
   } = useBooking();
 
   const [activeTab, setActiveTab] = useState('ALL');
@@ -71,8 +72,8 @@ const BookingFoodPage = () => {
       {/* 1. Header */}
       <Header />
 
-      {/* 2. Stepper tiến trình (Bước 3 active) */}
-      <BookingStepper currentStep={3} showTimer={false} />
+      {/* 2. Stepper tiến trình (Bước 3 active; hiện đồng hồ nếu đã chọn ghế) */}
+      <BookingStepper currentStep={3} showTimer={holdCountdown > 0} />
 
       {/* Main Container */}
       <main className="max-w-6xl mx-auto px-4 w-full flex-1">
