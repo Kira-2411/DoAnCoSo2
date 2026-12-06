@@ -56,4 +56,20 @@ public class BookingController {
         );
         return ResponseEntity.ok(response);
     }
+
+    @PostMapping("/{id}/cancel")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<Void> cancelPendingBooking(
+            @PathVariable("id") Integer id,
+            @RequestParam(name = "keepSeatHolds", defaultValue = "false") boolean keepSeatHolds,
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        bookingService.cancelPendingBooking(
+                id,
+                keepSeatHolds,
+                userDetails.getUserId(),
+                userDetails.getRole()
+        );
+        return ResponseEntity.noContent().build();
+    }
 }

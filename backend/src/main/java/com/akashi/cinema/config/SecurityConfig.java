@@ -73,7 +73,8 @@ public class SecurityConfig {
                                 "/api/auth/verify-email",
                                 "/api/auth/resend-otp",
                                 "/api/auth/forgot-password",
-                                "/api/auth/reset-password"
+                                "/api/auth/reset-password",
+                                "/api/payments/sepay/webhook"
                         ).permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/movies",

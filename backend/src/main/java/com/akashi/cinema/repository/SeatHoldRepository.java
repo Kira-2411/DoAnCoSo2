@@ -52,5 +52,9 @@ public interface SeatHoldRepository extends JpaRepository<SeatHold, Integer> {
     @org.springframework.data.jpa.repository.Modifying
     @Query("DELETE FROM SeatHold sh WHERE sh.showtime.showId = :showId")
     int deleteByShowId(@Param("showId") Integer showId);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("DELETE FROM SeatHold sh WHERE sh.booking.bookingId = :bookingId")
+    int deleteByBookingId(@Param("bookingId") Integer bookingId);
 }
 

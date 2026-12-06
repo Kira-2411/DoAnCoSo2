@@ -33,6 +33,7 @@ import BookingFoodPage from './pages/booking/BookingFoodPage';
 import BookingSeatPage from './pages/booking/BookingSeatPage';
 import BookingAcceptPage from './pages/booking/BookingAcceptPage';
 import BookingPay from './pages/booking/BookingPay';
+import BookingAbortWatcher from './components/booking/BookingAbortWatcher';
 
 function App() {
   return (
@@ -82,6 +83,9 @@ function App() {
           {/* Chuyển hướng các đường dẫn không tồn tại về trang chủ */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+
+        {/* Theo dõi thoát giữa chừng từ bước chọn ghế / đồng hồ giữ ghế để hủy và báo "Đã hủy vé" */}
+        <BookingAbortWatcher />
 
         {/* Thanh điều hướng chính nổi toàn cục (duy trì trên DOM để hiệu ứng trượt 100% mượt mà) */}
         <BottomNav />

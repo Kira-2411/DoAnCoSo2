@@ -154,7 +154,16 @@ export const BookingProvider = ({ children }) => {
     setDiscountAmount(0);
   }, [selectedShowtime?.id]);
 
-  // Bộ đếm lùi thời gian giữ ghế dựa trên holdExpiresAt thật từ server
+  // Bộ đếm lùi thời gian giữ ghế dựa trên holdExpiresAt (tự khởi động ngay khi chọn ghế đầu tiên)
+  useEffect(() => {
+    if (selectedSeats.length > 0 && !holdExpiresAt) {
+      setHoldExpiresAt(new Date(Date.now() + 5 * 60 * 1000).toISOString());
+    } else if (selectedSeats.length === 0 && !holderToken && !currentBooking && holdExpiresAt) {
+      setHoldExpiresAt(null);
+      setHoldCountdown(0);
+    }
+  }, [selectedSeats.length, holdExpiresAt, holderToken, currentBooking]);
+
   useEffect(() => {
     if (!holdExpiresAt) {
       setHoldCountdown(0);
