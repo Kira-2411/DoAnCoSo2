@@ -4,6 +4,7 @@ import Header from '../../components/Header';
 import MessengerButton from '../../components/MessengerButton';
 import BookingStepper from '../../components/booking/BookingStepper';
 import { useBooking } from '../../contexts/BookingContext';
+import { useAuth } from '../../contexts/AuthContext';
 import bookingApi from '../../api/bookingApi';
 import {
   ArrowLeft,
@@ -20,6 +21,8 @@ import {
 
 const BookingPay = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const canManualConfirm = user?.role === 'ADMIN' || user?.role === 'STAFF';
   const {
     currentBooking,
     setCurrentBooking,
@@ -131,6 +134,30 @@ const BookingPay = () => {
     } else {
       setCopiedMemo(true);
       setTimeout(() => setCopiedMemo(false), 2000);
+    }
+  };
+
+  const handleManualConfirm = async () => {
+    if (!bookingId || paymentSuccess || checkingStatus || !canManualConfirm) return;
+    try {
+      setCheckingStatus(true);
+      setErrorMsg('');
+      await bookingApi.confirmManualPayment(bookingId);
+      setCurrentBooking((prev) => (prev ? { ...prev, bookingStatus: 'PAID' } : prev));
+      setPaymentSuccess(true);
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+      redirectTimerRef.current = setTimeout(() => {
+        resetBooking();
+        navigate('/profile?tab=TICKETS');
+      }, 2500);
+    } catch (err) {
+      setErrorMsg(
+        err.response?.data?.message || 'Không thể xác nhận thanh toán lúc này. Vui lòng thử lại.'
+      );
+    } finally {
+      setCheckingStatus(false);
     }
   };
 
@@ -412,15 +439,17 @@ const BookingPay = () => {
                     <span>Đang chờ hệ thống xác nhận thanh toán...</span>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={checkingStatus || isExpired}
-                    onClick={() => checkBookingStatus(true)}
-                    className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-w-[220px] bg-[#e50914] hover:bg-[#b80710] active:scale-95 text-white font-black text-sm sm:text-base py-3.5 px-8 rounded-2xl shadow-[0_4px_20px_rgba(229,9,20,0.5)] transition duration-200 mt-1 cursor-pointer disabled:opacity-50"
-                  >
-                    <RefreshCw className={`w-4 h-4 ${checkingStatus ? 'animate-spin' : ''}`} />
-                    <span>{checkingStatus ? 'Đang kiểm tra...' : 'Tôi đã chuyển khoản'}</span>
-                  </button>
+                  {canManualConfirm && (
+                    <button
+                      type="button"
+                      disabled={checkingStatus || isExpired}
+                      onClick={handleManualConfirm}
+                      className="inline-flex items-center justify-center gap-2 w-full sm:w-auto min-w-[220px] bg-[#e50914] hover:bg-[#b80710] active:scale-95 text-white font-black text-sm sm:text-base py-3.5 px-8 rounded-2xl shadow-[0_4px_20px_rgba(229,9,20,0.5)] transition duration-200 mt-1 cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-4 h-4 ${checkingStatus ? 'animate-spin' : ''}`} />
+                      <span>{checkingStatus ? 'Đang xác nhận...' : 'Tôi đã thanh toán rồi'}</span>
+                    </button>
+                  )}
 
                   <p className="text-xs text-zinc-500 mt-2 flex items-center gap-1.5">
                     <span>⚠ Lưu ý:</span>

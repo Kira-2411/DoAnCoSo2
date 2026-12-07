@@ -22,7 +22,9 @@ import {
   MapPin,
   QrCode,
   Info,
-  X
+  X,
+  Trophy,
+  Medal
 } from 'lucide-react';
 
 import Header from '../components/Header';
@@ -127,6 +129,38 @@ const getAgeColor = (ageLimit) => {
   }
 };
 
+// Huy hiệu xếp hạng cho Top 3 phim có lượt đặt vé cao nhất
+const getTopRankBadge = (index) => {
+  if (index === 0) {
+    return {
+      label: 'Hạng 1',
+      Icon: Trophy,
+      badgeClass:
+        'bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-zinc-950 border border-yellow-200/90 shadow-[0_0_16px_rgba(251,191,36,0.6)]',
+      cardBorder: 'border-amber-400/70 hover:border-amber-300 shadow-lg shadow-amber-500/10',
+    };
+  }
+  if (index === 1) {
+    return {
+      label: 'Hạng 2',
+      Icon: Medal,
+      badgeClass:
+        'bg-gradient-to-r from-slate-200 via-zinc-100 to-slate-400 text-zinc-950 border border-white/80 shadow-[0_0_14px_rgba(226,232,240,0.45)]',
+      cardBorder: 'border-slate-300/60 hover:border-slate-200 shadow-lg shadow-slate-400/10',
+    };
+  }
+  if (index === 2) {
+    return {
+      label: 'Hạng 3',
+      Icon: Medal,
+      badgeClass:
+        'bg-gradient-to-r from-amber-700 via-orange-500 to-amber-800 text-white border border-orange-300/70 shadow-[0_0_14px_rgba(249,115,22,0.45)]',
+      cardBorder: 'border-orange-500/60 hover:border-orange-400 shadow-lg shadow-orange-500/10',
+    };
+  }
+  return null;
+};
+
 const HomePage = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -140,6 +174,16 @@ const HomePage = () => {
   // State Modal xem chi tiết phim ở mục Phim Đang Hot
   const [selectedMovieDetail, setSelectedMovieDetail] = useState(null);
   const [loadingMovieDetail, setLoadingMovieDetail] = useState(false);
+
+  // Khóa cuộn nền trang chủ khi đang mở modal Vé của tôi hoặc Chi tiết phim
+  useEffect(() => {
+    if (!selectedTicket && !selectedMovieDetail) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [selectedTicket, selectedMovieDetail]);
 
   // Tự động cuộn mượt xuống mục #my-tickets khi điều hướng từ trang khác về /#my-tickets
   useEffect(() => {
@@ -182,7 +226,7 @@ const HomePage = () => {
     const fetchHotMovies = async () => {
       try {
         setLoadingHotMovies(true);
-        const response = await movieApi.getMovies({ status: 'NOW_SHOWING', size: 10 });
+        const response = await movieApi.getMovies({ status: 'NOW_SHOWING', sort: 'hot', size: 10 });
         if (isMounted) {
           setHotMovies(response.data?.content || []);
         }
@@ -673,10 +717,17 @@ const HomePage = () => {
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-5">
-              {hotMovies.map((movie) => (
+              {hotMovies.map((movie, index) => {
+                const rankBadge = getTopRankBadge(index);
+                const RankIcon = rankBadge?.Icon;
+                const bookedCount = Number(movie.ticketCount || 0);
+
+                return (
                 <div
                   key={movie.movieId}
-                  className="group relative bg-[#1c1c1f] rounded-2xl overflow-hidden border border-zinc-800/90 hover:border-zinc-700/80 transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl flex flex-col"
+                  className={`group relative bg-[#1c1c1f] rounded-2xl overflow-hidden border transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl flex flex-col ${
+                    rankBadge ? rankBadge.cardBorder : 'border-zinc-800/90 hover:border-zinc-700/80'
+                  }`}
                 >
                   {/* Poster Graphic Artwork (Click mở Modal chi tiết phim) */}
                   <div
@@ -701,26 +752,36 @@ const HomePage = () => {
                       </div>
                     )}
 
-                    {/* Top Badges (Đồng bộ màu giới hạn tuổi P/T13/T16/T18) */}
-                    <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between z-10 pointer-events-none">
+                    {/* Top Badges (Giới hạn tuổi + Huy hiệu Top 1/2/3 theo lượt đặt vé) */}
+                    <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1.5 z-10 pointer-events-none">
                       <span
                         className={`text-white font-black text-[10px] sm:text-xs px-2 py-0.5 rounded-md shadow ${getAgeColor(movie.ageLimit)}`}
                       >
                         {movie.ageLimit || 'P'}
                       </span>
-                      <span className="bg-black/60 backdrop-blur-md text-white font-bold text-[10px] sm:text-xs px-2 py-0.5 rounded-md border border-white/10">
-                        Đang chiếu
-                      </span>
+                      {rankBadge ? (
+                        <span
+                          className={`inline-flex items-center gap-1 font-black text-[10px] sm:text-xs px-2 py-0.5 rounded-full ${rankBadge.badgeClass}`}
+                        >
+                          <RankIcon className="w-3 h-3 stroke-[2.5]" />
+                          <span>{rankBadge.label}</span>
+                        </span>
+                      ) : (
+                        <span className="bg-black/60 backdrop-blur-md text-white font-bold text-[10px] sm:text-xs px-2 py-0.5 rounded-md border border-white/10">
+                          Đang chiếu
+                        </span>
+                      )}
                     </div>
 
-                    {/* Bottom Duration info */}
-                    <div className="absolute bottom-2.5 left-2.5 right-2.5 z-10 flex items-center justify-between text-[11px] text-zinc-300 bg-black/60 backdrop-blur-sm px-2 py-1 rounded-lg">
+                    {/* Bottom Duration & Ticket Count info */}
+                    <div className="absolute bottom-2.5 left-2.5 right-2.5 z-10 flex items-center justify-between text-[11px] text-zinc-300 bg-black/65 backdrop-blur-sm px-2 py-1 rounded-lg">
                       <span className="flex items-center gap-1">
                         <Clock className="w-3 h-3 text-zinc-400" />
                         <span>{movie.duration ? `${movie.duration}p` : '120p'}</span>
                       </span>
-                      <span className="text-emerald-400 font-medium truncate max-w-[80px]">
-                        {movie.genre || 'Phim rạp'}
+                      <span className="flex items-center gap-1 text-amber-300 font-semibold truncate max-w-[95px]">
+                        <Ticket className="w-3 h-3 flex-shrink-0" />
+                        <span>{bookedCount.toLocaleString('vi-VN')} vé</span>
                       </span>
                     </div>
                   </div>
@@ -761,7 +822,8 @@ const HomePage = () => {
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
@@ -772,11 +834,11 @@ const HomePage = () => {
       {selectedTicket && (
         <div
           onClick={() => setSelectedTicket(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto overscroll-contain animate-in fade-in duration-200"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-md bg-[#18181b] border border-zinc-700/90 rounded-3xl p-6 shadow-2xl space-y-4 overflow-hidden"
+            className="relative w-full max-w-md max-h-[90vh] overflow-y-auto overscroll-contain bg-[#18181b] border border-zinc-700/90 rounded-3xl p-6 shadow-2xl space-y-4"
           >
             {/* Nút đóng */}
             <button
@@ -901,11 +963,11 @@ const HomePage = () => {
       {selectedMovieDetail && (
         <div
           onClick={() => setSelectedMovieDetail(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto overscroll-contain animate-in fade-in duration-200"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-lg bg-[#1c1c1f] border border-zinc-700 rounded-3xl p-6 shadow-2xl space-y-4"
+            className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto overscroll-contain bg-[#1c1c1f] border border-zinc-700 rounded-3xl p-6 shadow-2xl space-y-4"
           >
             {/* Nút đóng modal */}
             <button

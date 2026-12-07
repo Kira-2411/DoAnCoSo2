@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
-import { useAuth, getHomeRouteByRole } from '../../contexts/AuthContext';
+import { useAuth } from '../../contexts/AuthContext';
 import { validateEmail, validateRequired } from '../../utils/validators';
 import akashiLogo from '../../assets/images/Akashi.png';
 import bgLogin from '../../assets/images/backgroundlogin.png';
@@ -20,10 +20,10 @@ const LoginPage = () => {
   const [fieldErrors, setFieldErrors] = useState({ email: '', password: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Nếu đã đăng nhập thì tự động chuyển về trang chủ theo vai trò
+  // Nếu đã đăng nhập thì tự động chuyển về trang chủ
   useEffect(() => {
     if (user) {
-      navigate(getHomeRouteByRole(user.role), { replace: true });
+      navigate('/', { replace: true });
     }
   }, [user, navigate]);
 
@@ -86,9 +86,8 @@ const LoginPage = () => {
 
     try {
       // Chỉ gửi email đã trim, mật khẩu giữ nguyên văn
-      const loggedUser = await login(trimmedEmail, password);
-      const destination = getHomeRouteByRole(loggedUser.role);
-      navigate(destination, { replace: true });
+      await login(trimmedEmail, password);
+      navigate('/', { replace: true });
     } catch (err) {
       if (!err.response) {
         // Mất kết nối hoặc backend chưa chạy

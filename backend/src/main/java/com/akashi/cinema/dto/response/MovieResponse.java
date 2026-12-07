@@ -21,12 +21,18 @@ public class MovieResponse {
     private MovieStatus movieStatus;
     private String posterUrl;
     private Boolean isActive;
+    private Long ticketCount;
 
     public MovieResponse() {
     }
 
     public MovieResponse(Integer movieId, String title, String genre, Integer duration,
                          AgeLimit ageLimit, LocalDate releaseDate, MovieStatus movieStatus, String posterUrl, Boolean isActive) {
+        this(movieId, title, genre, duration, ageLimit, releaseDate, movieStatus, posterUrl, isActive, null);
+    }
+
+    public MovieResponse(Integer movieId, String title, String genre, Integer duration,
+                         AgeLimit ageLimit, LocalDate releaseDate, MovieStatus movieStatus, String posterUrl, Boolean isActive, Long ticketCount) {
         this.movieId = movieId;
         this.title = title;
         this.genre = genre;
@@ -36,6 +42,7 @@ public class MovieResponse {
         this.movieStatus = movieStatus;
         this.posterUrl = posterUrl;
         this.isActive = isActive;
+        this.ticketCount = ticketCount;
     }
 
     public static Builder builder() {
@@ -43,6 +50,10 @@ public class MovieResponse {
     }
 
     public static MovieResponse from(Movie movie) {
+        return from(movie, null);
+    }
+
+    public static MovieResponse from(Movie movie, Long ticketCount) {
         if (movie == null) {
             return null;
         }
@@ -56,6 +67,7 @@ public class MovieResponse {
                 .movieStatus(movie.getMovieStatus())
                 .posterUrl(movie.getPosterUrl())
                 .isActive(movie.getIsActive())
+                .ticketCount(ticketCount)
                 .build();
     }
 
@@ -131,6 +143,14 @@ public class MovieResponse {
         isActive = active;
     }
 
+    public Long getTicketCount() {
+        return ticketCount;
+    }
+
+    public void setTicketCount(Long ticketCount) {
+        this.ticketCount = ticketCount;
+    }
+
     public static class Builder {
         private Integer movieId;
         private String title;
@@ -141,6 +161,7 @@ public class MovieResponse {
         private MovieStatus movieStatus;
         private String posterUrl;
         private Boolean isActive;
+        private Long ticketCount;
 
         public Builder movieId(Integer movieId) {
             this.movieId = movieId;
@@ -187,8 +208,13 @@ public class MovieResponse {
             return this;
         }
 
+        public Builder ticketCount(Long ticketCount) {
+            this.ticketCount = ticketCount;
+            return this;
+        }
+
         public MovieResponse build() {
-            return new MovieResponse(movieId, title, genre, duration, ageLimit, releaseDate, movieStatus, posterUrl, isActive);
+            return new MovieResponse(movieId, title, genre, duration, ageLimit, releaseDate, movieStatus, posterUrl, isActive, ticketCount);
         }
     }
 }

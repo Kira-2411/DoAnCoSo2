@@ -239,6 +239,45 @@ public class PaymentService {
             return;
         }
 
+        completePaidBooking(booking, holds, transferAmount, transactionId, paidAt, rawPayload, now);
+        log.info("Booking {} marked PAID via SePay transactionId={}", bookingCode, transactionId);
+    }
+
+    @Transactional
+    public void confirmManualPayment(Integer bookingId, Integer actorUserId) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Không tìm thấy đơn đặt vé"));
+
+        if (booking.getBookingStatus() == BookingStatus.PAID) {
+            return;
+        }
+        if (booking.getBookingStatus() != BookingStatus.PENDING) {
+            throw new AppException(HttpStatus.CONFLICT, "BOOKING_NOT_PENDING", "Đơn đặt vé không còn ở trạng thái chờ thanh toán");
+        }
+
+        LocalDateTime now = LocalDateTime.now(TimeConfig.VIETNAM_ZONE);
+        if (booking.getExpiresAt() != null && now.isAfter(booking.getExpiresAt())) {
+            throw new AppException(HttpStatus.CONFLICT, "BOOKING_EXPIRED", "Đơn đặt vé đã hết hạn thanh toán");
+        }
+
+        List<SeatHold> holds = seatHoldRepository.findByBookingIdsWithSeat(List.of(booking.getBookingId()));
+        if (holds.isEmpty()) {
+            throw new AppException(HttpStatus.CONFLICT, "SEAT_HOLD_EXPIRED", "Ghế giữ cho đơn hàng này đã hết hạn");
+        }
+
+        String transactionId = "MANUAL-" + booking.getBookingCode() + "-" + actorUserId;
+        String rawPayload = "{\"manualConfirmByUserId\":" + actorUserId + "}";
+        completePaidBooking(booking, holds, booking.getTotalPrice(), transactionId, now, rawPayload, now);
+        log.info("Booking {} manually marked PAID by userId={}", booking.getBookingCode(), actorUserId);
+    }
+
+    private void completePaidBooking(Booking booking,
+                                     List<SeatHold> holds,
+                                     long paidAmount,
+                                     String transactionId,
+                                     LocalDateTime paidAt,
+                                     String rawPayload,
+                                     LocalDateTime now) {
         // 1. Sao ghế sang booking_seats
         for (SeatHold hold : holds) {
             BookingSeat bookingSeat = BookingSeat.builder()
@@ -255,6 +294,7 @@ public class PaymentService {
 
         // 3. Đổi trạng thái đơn sang PAID
         booking.setBookingStatus(BookingStatus.PAID);
+        booking.setUpdatedAt(now);
         bookingRepository.save(booking);
 
         // 4. Cập nhật payment PENDING thành SUCCESS (hoặc tạo mới nếu chưa có)
@@ -263,10 +303,10 @@ public class PaymentService {
                 .orElseGet(() -> Payment.builder()
                         .booking(booking)
                         .paymentMethod(PaymentMethod.BANK_TRANSFER)
-                        .amount(transferAmount)
+                        .amount(paidAmount)
                         .createdAt(now)
                         .build());
-        payment.setAmount(transferAmount);
+        payment.setAmount(paidAmount);
         payment.setTransactionId(transactionId);
         payment.setPaymentStatus(PaymentStatus.SUCCESS);
         payment.setPaidAt(paidAt);
@@ -274,6 +314,7 @@ public class PaymentService {
         paymentRepository.save(payment);
 
         // 5. Sau khi commit transaction -> gửi email vé điện tử (lỗi mail không làm hỏng đơn)
+        String bookingCode = booking.getBookingCode();
         String recipientEmail = booking.getUser() != null ? booking.getUser().getEmail() : null;
         Showtime showtime = showtimeRepository.findByIdWithMovieAndRoom(booking.getShowtime().getShowId())
                 .orElse(booking.getShowtime());
@@ -306,8 +347,6 @@ public class PaymentService {
                 );
             }
         }
-
-        log.info("Booking {} marked PAID via SePay transactionId={}", bookingCode, transactionId);
     }
 
     private String buildSepayQrUrl(String acc, String bank, long amount, String des) {

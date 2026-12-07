@@ -42,6 +42,11 @@ export const bookingApi = {
       params: { keepSeatHolds },
     });
   },
+
+  // Xác nhận thanh toán trực tiếp cho đơn PENDING (chỉ ADMIN / STAFF)
+  confirmManualPayment: (bookingId) => {
+    return axiosClient.post('/payments/confirm-manual', { bookingId });
+  },
 };
 
 export default bookingApi;
