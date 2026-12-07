@@ -260,4 +260,64 @@ class PaymentIntegrationTest {
         assertThat(status).isEqualTo("PENDING");
         assertThat(payStatus).isEqualTo("FAILED");
     }
+
+    @Test
+    @DisplayName("3. POST /api/payments/confirm-manual: CUSTOMER bị chặn 403, ADMIN xác nhận thành công cập nhật PAID trong DB")
+    void confirmManualPayment_OnlyAdminOrStaffAllowed_UpdatesDbToPaid() throws Exception {
+        Showtime showtime = createFutureShowtime();
+        Integer seatId = jdbcTemplate.queryForObject(
+                "SELECT seat_id FROM seats WHERE room_id = 1 AND row_num = 1 AND col_num = 8", Integer.class);
+        User adminUser = userRepository.findByEmail("admin@example.com").orElseThrow();
+
+        String customerToken = jwtTokenProvider.generateToken(customerUser);
+        String adminToken = jwtTokenProvider.generateToken(adminUser);
+
+        // 1. Giữ ghế và tạo đơn PENDING
+        String holdRes = mockMvc.perform(post("/api/seat-holds")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"showId\":" + showtime.getShowId() + ",\"seatIds\":[" + seatId + "]}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String holderToken = JsonPath.read(holdRes, "$.holderToken");
+
+        String bookingRes = mockMvc.perform(post("/api/bookings")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"showId\":" + showtime.getShowId() + ",\"holderToken\":\"" + holderToken + "\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Integer bookingId = JsonPath.read(bookingRes, "$.bookingId");
+
+        // 2. CUSTOMER gọi confirm-manual -> 403 Forbidden (BR-ROLE-01)
+        mockMvc.perform(post("/api/payments/confirm-manual")
+                        .header("Authorization", "Bearer " + customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"bookingId\":" + bookingId + "}"))
+                .andExpect(status().isForbidden());
+
+        // 3. ADMIN gọi confirm-manual -> 200 OK, đơn thành PAID, có booking_seats, xóa seat_holds
+        mockMvc.perform(post("/api/payments/confirm-manual")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"bookingId\":" + bookingId + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.bookingStatus").value("PAID"));
+
+        String status = jdbcTemplate.queryForObject(
+                "SELECT booking_status FROM bookings WHERE booking_id = ?", String.class, bookingId);
+        Integer soldCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM booking_seats WHERE booking_id = ?", Integer.class, bookingId);
+        Integer remainingHolds = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM seat_holds WHERE booking_id = ?", Integer.class, bookingId);
+        String payStatus = jdbcTemplate.queryForObject(
+                "SELECT payment_status FROM payments WHERE booking_id = ? ORDER BY payment_id DESC LIMIT 1",
+                String.class, bookingId);
+
+        assertThat(status).isEqualTo("PAID");
+        assertThat(soldCount).isEqualTo(1);
+        assertThat(remainingHolds).isEqualTo(0);
+        assertThat(payStatus).isEqualTo("SUCCESS");
+    }
 }

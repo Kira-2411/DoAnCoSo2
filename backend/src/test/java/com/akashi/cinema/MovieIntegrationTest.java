@@ -781,4 +781,89 @@ class MovieIntegrationTest {
         }
         org.assertj.core.api.Assertions.assertThat(statuses).contains("COMING_SOON", "NOW_SHOWING", "ENDED");
     }
+
+    @Test
+    @DisplayName("23. GET /api/movies?sort=hot: Sắp xếp phim theo số lượt đặt vé PAID giảm dần và trả kèm ticketCount")
+    void getMovies_SortHot_OrdersByPaidTicketCountDescending() throws Exception {
+        LocalDate today = LocalDate.now(TimeConfig.VIETNAM_ZONE);
+        Movie movieMoreTickets = movieRepository.save(Movie.builder()
+                .title("TEST-Hot-Top-" + java.util.UUID.randomUUID())
+                .duration(120)
+                .ageLimit(AgeLimit.P)
+                .releaseDate(today.minusDays(2))
+                .movieStatus(MovieStatus.NOW_SHOWING)
+                .isActive(true)
+                .build());
+        createdTestMovieIds.add(movieMoreTickets.getMovieId());
+
+        Movie movieFewerTickets = movieRepository.save(Movie.builder()
+                .title("TEST-Hot-Lower-" + java.util.UUID.randomUUID())
+                .duration(115)
+                .ageLimit(AgeLimit.P)
+                .releaseDate(today)
+                .movieStatus(MovieStatus.NOW_SHOWING)
+                .isActive(true)
+                .build());
+        createdTestMovieIds.add(movieFewerTickets.getMovieId());
+
+        LocalDateTime startA = today.plusDays(15).atTime(18, 0);
+        LocalDateTime startB = today.plusDays(15).atTime(21, 0);
+        jdbcTemplate.update(
+                "INSERT INTO showtimes (movie_id, room_id, start_time, end_time, price_multiplier, is_active) VALUES (?, 1, ?, ?, 1.00, 1)",
+                movieMoreTickets.getMovieId(), startA, startA.plusMinutes(120));
+        Integer showIdA = jdbcTemplate.queryForObject(
+                "SELECT show_id FROM showtimes WHERE movie_id = ? ORDER BY show_id DESC LIMIT 1",
+                Integer.class, movieMoreTickets.getMovieId());
+
+        jdbcTemplate.update(
+                "INSERT INTO showtimes (movie_id, room_id, start_time, end_time, price_multiplier, is_active) VALUES (?, 1, ?, ?, 1.00, 1)",
+                movieFewerTickets.getMovieId(), startB, startB.plusMinutes(115));
+        Integer showIdB = jdbcTemplate.queryForObject(
+                "SELECT show_id FROM showtimes WHERE movie_id = ? ORDER BY show_id DESC LIMIT 1",
+                Integer.class, movieFewerTickets.getMovieId());
+
+        Integer seat1 = jdbcTemplate.queryForObject("SELECT seat_id FROM seats WHERE room_id = 1 AND row_num = 1 AND col_num = 1", Integer.class);
+        Integer seat2 = jdbcTemplate.queryForObject("SELECT seat_id FROM seats WHERE room_id = 1 AND row_num = 1 AND col_num = 2", Integer.class);
+        Integer seat3 = jdbcTemplate.queryForObject("SELECT seat_id FROM seats WHERE room_id = 1 AND row_num = 1 AND col_num = 3", Integer.class);
+
+        String codeA = "HOT" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 7).toUpperCase();
+        String codeB = "HOT" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 7).toUpperCase();
+
+        try {
+            jdbcTemplate.update(
+                    "INSERT INTO bookings (booking_code, user_id, show_id, channel, discount_amount, total_price, booking_status) VALUES (?, ?, ?, 'ONLINE', 0, 180000, 'PAID')",
+                    codeA, customerUser.getUserId(), showIdA);
+            Integer bookingIdA = jdbcTemplate.queryForObject("SELECT booking_id FROM bookings WHERE booking_code = ?", Integer.class, codeA);
+            jdbcTemplate.update("INSERT INTO booking_seats (booking_id, show_id, seat_id, price) VALUES (?, ?, ?, 60000)", bookingIdA, showIdA, seat1);
+            jdbcTemplate.update("INSERT INTO booking_seats (booking_id, show_id, seat_id, price) VALUES (?, ?, ?, 60000)", bookingIdA, showIdA, seat2);
+            jdbcTemplate.update("INSERT INTO booking_seats (booking_id, show_id, seat_id, price) VALUES (?, ?, ?, 60000)", bookingIdA, showIdA, seat3);
+
+            jdbcTemplate.update(
+                    "INSERT INTO bookings (booking_code, user_id, show_id, channel, discount_amount, total_price, booking_status) VALUES (?, ?, ?, 'ONLINE', 0, 60000, 'PAID')",
+                    codeB, customerUser.getUserId(), showIdB);
+            Integer bookingIdB = jdbcTemplate.queryForObject("SELECT booking_id FROM bookings WHERE booking_code = ?", Integer.class, codeB);
+            jdbcTemplate.update("INSERT INTO booking_seats (booking_id, show_id, seat_id, price) VALUES (?, ?, ?, 60000)", bookingIdB, showIdB, seat1);
+
+            String body = mockMvc.perform(get("/api/movies")
+                            .param("status", "NOW_SHOWING")
+                            .param("sort", "hot")
+                            .param("size", "50"))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+
+            List<Integer> ids = com.jayway.jsonpath.JsonPath.read(body, "$.content[*].movieId");
+            List<Integer> counts = com.jayway.jsonpath.JsonPath.read(body, "$.content[*].ticketCount");
+
+            int idxA = ids.indexOf(movieMoreTickets.getMovieId());
+            int idxB = ids.indexOf(movieFewerTickets.getMovieId());
+            org.assertj.core.api.Assertions.assertThat(idxA).isGreaterThanOrEqualTo(0);
+            org.assertj.core.api.Assertions.assertThat(idxB).isGreaterThan(idxA);
+            org.assertj.core.api.Assertions.assertThat(counts.get(idxA)).isEqualTo(3);
+            org.assertj.core.api.Assertions.assertThat(counts.get(idxB)).isEqualTo(1);
+        } finally {
+            jdbcTemplate.update("DELETE FROM booking_seats WHERE show_id IN (?, ?)", showIdA, showIdB);
+            jdbcTemplate.update("DELETE FROM bookings WHERE show_id IN (?, ?)", showIdA, showIdB);
+            jdbcTemplate.update("DELETE FROM showtimes WHERE show_id IN (?, ?)", showIdA, showIdB);
+        }
+    }
 }

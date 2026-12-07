@@ -44,4 +44,14 @@ public class PaymentController {
         paymentService.handleSepayWebhook(authorizationHeader, rawPayload);
         return ResponseEntity.ok(Map.of("success", true));
     }
+
+    @PostMapping("/confirm-manual")
+    @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
+    public ResponseEntity<Map<String, Object>> confirmManualPayment(
+            @Valid @RequestBody CreateBankTransferRequest request,
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        paymentService.confirmManualPayment(request.getBookingId(), userDetails.getUserId());
+        return ResponseEntity.ok(Map.of("success", true, "bookingStatus", "PAID"));
+    }
 }

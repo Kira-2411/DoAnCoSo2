@@ -70,7 +70,22 @@ public class MovieService {
         Pageable pageable;
         Page<Movie> moviePage;
 
-        if ("newest".equalsIgnoreCase(sortParam) || "desc".equalsIgnoreCase(sortParam)) {
+        if ("hot".equalsIgnoreCase(sortParam) || "popular".equalsIgnoreCase(sortParam)) {
+            pageable = PageRequest.of(page, size);
+            moviePage = movieRepository.searchMoviesOrderByHot(status, keyword, includeInactive, pageable);
+            List<Integer> movieIds = moviePage.getContent().stream()
+                    .map(Movie::getMovieId)
+                    .toList();
+            Map<Integer, Long> ticketCountMap = new java.util.HashMap<>();
+            if (!movieIds.isEmpty()) {
+                for (Object[] row : movieRepository.countPaidTicketsByMovieIds(movieIds)) {
+                    if (row != null && row.length >= 2 && row[0] != null && row[1] != null) {
+                        ticketCountMap.put(((Number) row[0]).intValue(), ((Number) row[1]).longValue());
+                    }
+                }
+            }
+            return PageResponse.from(moviePage, m -> MovieResponse.from(m, ticketCountMap.getOrDefault(m.getMovieId(), 0L)));
+        } else if ("newest".equalsIgnoreCase(sortParam) || "desc".equalsIgnoreCase(sortParam)) {
             // Sắp xếp ưu tiên trạng thái: SẮP CHIẾU (1) -> ĐANG CHIẾU (2) -> NGỪNG CHIẾU (3).
             // Trong mỗi trạng thái, sắp xếp từ ngày khởi chiếu mới nhất đến cũ nhất.
             pageable = PageRequest.of(page, size);

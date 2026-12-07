@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -69,6 +70,41 @@ public interface MovieRepository extends JpaRepository<Movie, Integer> {
             @Param("includeInactive") boolean includeInactive,
             Pageable pageable
     );
+
+    @Query(value = """
+            SELECT m FROM Movie m
+            WHERE (:includeInactive = true OR m.isActive = true)
+              AND (:status IS NULL OR m.movieStatus = :status)
+              AND (:keyword IS NULL OR LOWER(m.title) LIKE LOWER(CONCAT('%', :keyword, '%')))
+            ORDER BY
+              (SELECT COUNT(bs.bookingSeatId)
+               FROM BookingSeat bs
+               WHERE bs.showtime.movie = m
+                 AND bs.booking.bookingStatus = com.akashi.cinema.enums.BookingStatus.PAID) DESC,
+              m.releaseDate DESC,
+              m.movieId ASC
+            """,
+            countQuery = """
+            SELECT COUNT(m) FROM Movie m
+            WHERE (:includeInactive = true OR m.isActive = true)
+              AND (:status IS NULL OR m.movieStatus = :status)
+              AND (:keyword IS NULL OR LOWER(m.title) LIKE LOWER(CONCAT('%', :keyword, '%')))
+            """)
+    Page<Movie> searchMoviesOrderByHot(
+            @Param("status") MovieStatus status,
+            @Param("keyword") String keyword,
+            @Param("includeInactive") boolean includeInactive,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT bs.showtime.movie.movieId, COUNT(bs.bookingSeatId)
+            FROM BookingSeat bs
+            WHERE bs.showtime.movie.movieId IN :movieIds
+              AND bs.booking.bookingStatus = com.akashi.cinema.enums.BookingStatus.PAID
+            GROUP BY bs.showtime.movie.movieId
+            """)
+    List<Object[]> countPaidTicketsByMovieIds(@Param("movieIds") List<Integer> movieIds);
 
     Optional<Movie> findByMovieIdAndIsActiveTrue(Integer movieId);
 
