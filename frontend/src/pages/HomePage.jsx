@@ -796,9 +796,24 @@ const HomePage = () => {
                       >
                         {movie.title}
                       </h3>
-                      <p className="text-[11px] text-zinc-400 line-clamp-1 mt-0.5">
-                        {movie.genre || 'Chưa cập nhật'}
-                      </p>
+                      <div className="flex flex-wrap gap-1 mt-1.5">
+                        {movie.genre ? (
+                          movie.genre
+                            .split(',')
+                            .map((g) => g.trim())
+                            .filter(Boolean)
+                            .map((tag) => (
+                              <span
+                                key={tag}
+                                className="px-1.5 py-0.5 rounded-md bg-zinc-800/90 border border-zinc-700/70 text-[10px] text-zinc-300 font-medium leading-tight"
+                              >
+                                {tag}
+                              </span>
+                            ))
+                        ) : (
+                          <span className="text-[11px] text-zinc-500">Chưa cập nhật</span>
+                        )}
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-2">

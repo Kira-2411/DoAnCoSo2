@@ -118,6 +118,11 @@ public class MovieService {
 
     @Transactional
     public MovieResponse createMovie(CreateMovieRequest request) {
+        if (request.getMovieStatus() == MovieStatus.ENDED) {
+            Map<String, String> details = Map.of("movieStatus", "Không thể thêm phim mới với trạng thái NGỪNG CHIẾU");
+            throw new AppException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                    "Không thể thêm phim mới với trạng thái NGỪNG CHIẾU, chỉ được chọn SẮP CHIẾU hoặc ĐANG CHIẾU", details);
+        }
         validateMovieStatusAndDates(request.getReleaseDate(), request.getMovieStatus());
 
         String normalizedPosterUrl = cloudinaryService.validateAndNormalizePosterUrl(request.getPosterUrl());
@@ -142,18 +147,52 @@ public class MovieService {
 
     @Transactional
     public MovieResponse updateMovie(Integer movieId, UpdateMovieRequest request) {
-        validateMovieStatusAndDates(request.getReleaseDate(), request.getMovieStatus());
-
         Movie movie = movieRepository.findById(movieId)
                 .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Không tìm thấy phim"));
 
+        boolean isDeactivating = request.getIsActive() != null && !request.getIsActive() && Boolean.TRUE.equals(movie.getIsActive());
+        boolean isRestoring = Boolean.TRUE.equals(request.getIsActive()) && Boolean.FALSE.equals(movie.getIsActive());
+
+        // Không cho phép chỉnh sửa phim đang bị ẩn — bắt buộc phải hiện lại (isActive: true) trước
+        if (Boolean.FALSE.equals(movie.getIsActive()) && !isRestoring) {
+            throw new AppException(HttpStatus.CONFLICT, "MOVIE_INACTIVE",
+                    "Phim đang bị ẩn, vui lòng hiện lại phim trước khi chỉnh sửa");
+        }
+
         // If requesting to deactivate an active movie, ensure no active unfinished showtimes exist
-        if (request.getIsActive() != null && !request.getIsActive() && Boolean.TRUE.equals(movie.getIsActive())) {
+        if (isDeactivating) {
             LocalDateTime now = LocalDateTime.now(TimeConfig.VIETNAM_ZONE);
             if (showtimeService.hasActiveUnfinishedShowtimes(movieId, now)) {
                 throw new AppException(HttpStatus.CONFLICT, "MOVIE_HAS_UPCOMING_SHOWTIMES",
                         "Phim còn suất chiếu chưa kết thúc, cần hủy các suất đó trước");
             }
+        }
+
+        LocalDate effectiveReleaseDate = request.getReleaseDate();
+        MovieStatus effectiveStatus = request.getMovieStatus();
+
+        if (isDeactivating) {
+            // Ẩn phim -> tự động chuyển trạng thái sang NGỪNG CHIẾU
+            effectiveStatus = MovieStatus.ENDED;
+        } else if (isRestoring && effectiveStatus == MovieStatus.ENDED) {
+            // Hiện lại phim đã ẩn -> tự động khôi phục về SẮP CHIẾU hoặc ĐANG CHIẾU
+            LocalDate today = LocalDate.now(TimeConfig.VIETNAM_ZONE);
+            if (effectiveReleaseDate != null && effectiveReleaseDate.isAfter(today)) {
+                effectiveStatus = MovieStatus.COMING_SOON;
+            } else {
+                if (effectiveReleaseDate == null || effectiveReleaseDate.isBefore(today.minusDays(7))) {
+                    effectiveReleaseDate = today;
+                }
+                effectiveStatus = MovieStatus.NOW_SHOWING;
+            }
+        } else if (effectiveStatus == MovieStatus.ENDED) {
+            Map<String, String> details = Map.of("movieStatus", "Không thể chọn trạng thái NGỪNG CHIẾU khi chỉnh sửa phim");
+            throw new AppException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                    "Không thể chọn trạng thái NGỪNG CHIẾU khi chỉnh sửa phim, chỉ được chọn SẮP CHIẾU hoặc ĐANG CHIẾU", details);
+        }
+
+        if (!isDeactivating) {
+            validateMovieStatusAndDates(effectiveReleaseDate, effectiveStatus);
         }
 
         String normalizedPosterUrl = cloudinaryService.validateAndNormalizePosterUrl(request.getPosterUrl());
@@ -164,8 +203,8 @@ public class MovieService {
         if (!Objects.equals(movie.getDuration(), request.getDuration())) changedFields.add("duration");
         if (!Objects.equals(movie.getGenre(), request.getGenre())) changedFields.add("genre");
         if (!Objects.equals(movie.getAgeLimit(), request.getAgeLimit())) changedFields.add("ageLimit");
-        if (!Objects.equals(movie.getReleaseDate(), request.getReleaseDate())) changedFields.add("releaseDate");
-        if (!Objects.equals(movie.getMovieStatus(), request.getMovieStatus())) changedFields.add("movieStatus");
+        if (!Objects.equals(movie.getReleaseDate(), effectiveReleaseDate)) changedFields.add("releaseDate");
+        if (!Objects.equals(movie.getMovieStatus(), effectiveStatus)) changedFields.add("movieStatus");
         if (!Objects.equals(movie.getPosterUrl(), normalizedPosterUrl)) changedFields.add("posterUrl");
         if (request.getIsActive() != null && !Objects.equals(movie.getIsActive(), request.getIsActive())) changedFields.add("isActive");
 
@@ -174,8 +213,8 @@ public class MovieService {
         movie.setDuration(request.getDuration());
         movie.setGenre(request.getGenre());
         movie.setAgeLimit(request.getAgeLimit());
-        movie.setReleaseDate(request.getReleaseDate());
-        movie.setMovieStatus(request.getMovieStatus());
+        movie.setReleaseDate(effectiveReleaseDate);
+        movie.setMovieStatus(effectiveStatus);
         movie.setPosterUrl(normalizedPosterUrl);
         if (request.getIsActive() != null) {
             movie.setIsActive(request.getIsActive());
@@ -202,6 +241,7 @@ public class MovieService {
                         "Phim còn suất chiếu chưa kết thúc, cần hủy các suất đó trước");
             }
             movie.setIsActive(false);
+            movie.setMovieStatus(MovieStatus.ENDED);
             movieRepository.save(movie);
             log.info("Admin [{}] deactivated (soft-deleted) movie [movieId={}]", getCurrentUserId(), movieId);
         } else {

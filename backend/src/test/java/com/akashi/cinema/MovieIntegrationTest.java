@@ -493,8 +493,35 @@ class MovieIntegrationTest {
         Movie movie = createActiveTestMovie("Phim Để Sửa");
         String adminToken = jwtTokenProvider.generateToken(adminUser);
 
-        String pastDate = LocalDate.now(TimeConfig.VIETNAM_ZONE).minusDays(10).toString();
+        String recentDate = LocalDate.now(TimeConfig.VIETNAM_ZONE).minusDays(1).toString();
         String updateJson = """
+                {
+                  "title": "Phim Đã Được Sửa Tên",
+                  "description": "Mô tả mới",
+                  "duration": 140,
+                  "genre": "Phiêu lưu",
+                  "ageLimit": "T18",
+                  "releaseDate": "%s",
+                  "movieStatus": "NOW_SHOWING",
+                  "posterUrl": null,
+                  "isActive": true
+                }
+                """.formatted(recentDate);
+
+        mockMvc.perform(put("/api/movies/" + movie.getMovieId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateJson))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.movieId").value(movie.getMovieId()))
+                .andExpect(jsonPath("$.title").value("Phim Đã Được Sửa Tên"))
+                .andExpect(jsonPath("$.duration").value(140))
+                .andExpect(jsonPath("$.ageLimit").value("T18"))
+                .andExpect(jsonPath("$.movieStatus").value("NOW_SHOWING"))
+                .andExpect(jsonPath("$.isActive").value(true));
+
+        // Không cho phép chọn trạng thái ENDED khi sửa phim đang hiển thị -> 400 VALIDATION_ERROR
+        String endedUpdateJson = """
                 {
                   "title": "Phim Đã Được Sửa Tên",
                   "description": "Mô tả mới",
@@ -506,19 +533,34 @@ class MovieIntegrationTest {
                   "posterUrl": null,
                   "isActive": true
                 }
-                """.formatted(pastDate);
-
+                """.formatted(recentDate);
         mockMvc.perform(put("/api/movies/" + movie.getMovieId())
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(updateJson))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.movieId").value(movie.getMovieId()))
-                .andExpect(jsonPath("$.title").value("Phim Đã Được Sửa Tên"))
-                .andExpect(jsonPath("$.duration").value(140))
-                .andExpect(jsonPath("$.ageLimit").value("T18"))
-                .andExpect(jsonPath("$.movieStatus").value("ENDED"))
-                .andExpect(jsonPath("$.isActive").value(true));
+                        .content(endedUpdateJson))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        // Không cho phép sửa phim đang bị ẩn nếu chưa bật lại -> 409 MOVIE_INACTIVE
+        Movie inactiveMovie = createInactiveTestMovie();
+        String editInactiveJson = """
+                {
+                  "title": "Sửa Phim Đang Ẩn",
+                  "description": "Không hợp lệ",
+                  "duration": 120,
+                  "genre": "Hành động",
+                  "ageLimit": "P",
+                  "releaseDate": "%s",
+                  "movieStatus": "NOW_SHOWING",
+                  "posterUrl": null
+                }
+                """.formatted(recentDate);
+        mockMvc.perform(put("/api/movies/" + inactiveMovie.getMovieId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(editInactiveJson))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("MOVIE_INACTIVE"));
     }
 
     @Test

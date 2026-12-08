@@ -14,6 +14,8 @@ import {
 import Header from '../components/Header';
 import MessengerButton from '../components/MessengerButton';
 import showtimeApi from '../api/showtimeApi';
+import movieApi from '../api/movieApi';
+import { useBooking } from '../contexts/BookingContext';
 
 // Màu badge độ tuổi
 const getAgeColor = (ageLimit) => {
@@ -65,8 +67,42 @@ const isSameDay = (d1, d2) => {
 // Định dạng ngày dạng 2 chữ số
 const padZero = (n) => String(n).padStart(2, '0');
 
+const formatTimeHHMM = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return `${padZero(d.getHours())}:${padZero(d.getMinutes())}`;
+};
+
+// Màu số ghế trống (khớp BookingShowtimePage)
+const getSeatCountColor = (available, total) => {
+  if (available <= 0) return 'text-red-500';
+  if (total > 0 && available / total <= 0.2) return 'text-amber-400';
+  return 'text-[#22c55e]';
+};
+
+// Chuẩn hóa phim giống normalizeMovie của BookingMoviePage
+const normalizeMovieForBooking = (m) => ({
+  id: m.movieId ?? m.id,
+  movieId: m.movieId ?? m.id,
+  title: m.title || 'Phim chiếu rạp',
+  format: m.format || '2D - Phụ đề',
+  ageRating: m.ageLimit || m.ageRating || 'P',
+  ageLimit: m.ageLimit || m.ageRating || 'P',
+  duration: typeof m.duration === 'number' ? `${m.duration} phút` : (m.duration || '120 phút'),
+  durationMinutes: typeof m.duration === 'number' ? m.duration : 120,
+  genre: m.genre || 'Phim chiếu rạp',
+  releaseDate: m.releaseDate || '',
+  poster: m.posterUrl || m.poster || '',
+  posterUrl: m.posterUrl || m.poster || '',
+  movieStatus: m.movieStatus || 'NOW_SHOWING',
+});
+
 const ShowtimePage = () => {
   const navigate = useNavigate();
+  const { setSelectedMovie, setSelectedDate: setBookingDate, setSelectedShowtime } = useBooking();
+  const [pickingShowId, setPickingShowId] = useState(null);
+  const [pickError, setPickError] = useState('');
 
   // State danh sách suất chiếu từ database
   const [showtimes, setShowtimes] = useState([]);
@@ -148,7 +184,7 @@ const ShowtimePage = () => {
   const groupedMovies = useMemo(() => {
     if (!showtimes || showtimes.length === 0) return [];
     const movieMap = new Map();
-    showtimes.forEach((st) => {
+    showtimes.filter((st) => st.isActive !== false).forEach((st) => {
       if (!movieMap.has(st.movieId)) {
         movieMap.set(st.movieId, {
           movieId: st.movieId,
@@ -167,11 +203,19 @@ const ShowtimePage = () => {
       }
       const startTimeDate = new Date(st.startTime);
       const timeStr = `${padZero(startTimeDate.getHours())}:${padZero(startTimeDate.getMinutes())}`;
+      const totalSeats = typeof st.totalSeats === 'number' ? st.totalSeats : 96;
+      const availableSeats = typeof st.availableSeats === 'number' ? st.availableSeats : totalSeats;
       movie.roomsMap.get(roomKey).push({
         showId: st.showId,
         time: timeStr,
         startTime: st.startTime,
+        endTime: st.endTime,
+        roomId: st.roomId,
+        roomName: roomKey,
         priceMultiplier: st.priceMultiplier,
+        totalSeats,
+        availableSeats,
+        isPast: !isNaN(startTimeDate.getTime()) && startTimeDate <= new Date(),
       });
     });
 
@@ -234,6 +278,47 @@ const ShowtimePage = () => {
     // Nhảy khung 7 thẻ ngày bên ngoài về đúng tuần của ngày vừa chọn
     setCurrentWeekMonday(getMondayOfWeek(chosen));
     setIsCalendarOpen(false);
+  };
+
+  // Bấm suất chiếu: tự chọn phim + ngày + suất rồi sang Bước 2 để người dùng xác nhận
+  const handlePickSlot = async (movie, slot) => {
+    if (slot.isPast || slot.availableSeats <= 0 || pickingShowId) return;
+    const dateStr = `${selectedDate.getFullYear()}-${padZero(selectedDate.getMonth() + 1)}-${padZero(selectedDate.getDate())}`;
+    try {
+      setPickingShowId(slot.showId);
+      setPickError('');
+      const res = await movieApi.getMovieById(movie.movieId);
+      setSelectedMovie(normalizeMovieForBooking(res.data));
+      setBookingDate(dateStr);
+      const startHHMM = formatTimeHHMM(slot.startTime);
+      const endHHMM = formatTimeHHMM(slot.endTime);
+      setSelectedShowtime({
+        id: slot.showId,
+        showId: slot.showId,
+        movieId: movie.movieId,
+        movieTitle: movie.title,
+        roomId: slot.roomId,
+        room: slot.roomName,
+        roomName: slot.roomName,
+        startTimeIso: slot.startTime,
+        endTimeIso: slot.endTime,
+        startTime: startHHMM,
+        endTime: endHHMM,
+        time: `${startHHMM} - ${endHHMM}`,
+        dateFormatted: `${padZero(selectedDate.getDate())}/${padZero(selectedDate.getMonth() + 1)}/${selectedDate.getFullYear()}`,
+        totalSeats: slot.totalSeats,
+        availableSeats: slot.availableSeats,
+        priceMultiplier: Number(slot.priceMultiplier ?? 1.0),
+        isPast: false,
+      });
+      // Chưa đăng nhập: ProtectedRoute sẽ chuyển sang /login
+      navigate('/booking/showtime');
+    } catch (err) {
+      console.error('Lỗi khi chọn suất chiếu:', err);
+      setPickError(err.response?.data?.message || 'Không thể chọn suất chiếu lúc này. Vui lòng thử lại.');
+    } finally {
+      setPickingShowId(null);
+    }
   };
 
   // Chuỗi format cho nút "Trở lại hôm nay"
@@ -527,6 +612,12 @@ const ShowtimePage = () => {
             </span>
           </div>
 
+          {pickError && (
+            <div role="alert" className="px-4 py-3 rounded-xl bg-red-950/40 border border-red-500/40 text-red-300 text-sm font-medium">
+              {pickError}
+            </div>
+          )}
+
           {/* Danh sách từng phim và các khung giờ chiếu */}
           {loading ? (
             <div className="flex flex-col items-center justify-center py-16 text-zinc-400 bg-[#1b1b1e]/60 rounded-2xl border border-zinc-800">
@@ -586,22 +677,31 @@ const ShowtimePage = () => {
                           {format.slots.map((slot) => (
                             <button
                               key={slot.showId}
-                              onClick={() => {
-                                const yyyy = selectedDate.getFullYear();
-                                const mm = padZero(selectedDate.getMonth() + 1);
-                                const dd = padZero(selectedDate.getDate());
-                                const dateStr = `${yyyy}-${mm}-${dd}`;
-                                navigate(`/booking?movieId=${movie.movieId}&time=${slot.time}&date=${dateStr}&showId=${slot.showId}`);
-                              }}
+                              onClick={() => handlePickSlot(movie, slot)}
+                              disabled={slot.isPast || slot.availableSeats <= 0 || pickingShowId !== null}
                               type="button"
-                              className="group flex flex-col items-center justify-center px-4 py-2 rounded-xl bg-zinc-900/90 hover:bg-[#e50914] text-zinc-200 hover:text-white border border-zinc-800 hover:border-[#e50914] transition-all duration-150 cursor-pointer shadow-sm hover:scale-105"
+                              className={`group flex flex-col items-center justify-center px-4 py-2 rounded-xl border transition-all duration-150 shadow-sm ${
+                                slot.isPast || slot.availableSeats <= 0
+                                  ? 'bg-zinc-900/40 text-zinc-500 border-zinc-800/60 opacity-50 cursor-not-allowed'
+                                  : 'bg-zinc-900/90 hover:bg-[#e50914] text-zinc-200 hover:text-white border-zinc-800 hover:border-[#e50914] cursor-pointer hover:scale-105'
+                              }`}
                             >
                               <span className="text-sm sm:text-base font-black">
-                                {slot.time}
+                                {pickingShowId === slot.showId
+                                  ? '...'
+                                  : slot.endTime
+                                    ? `${slot.time} - ${formatTimeHHMM(slot.endTime)}`
+                                    : slot.time}
                               </span>
-                              <span className="text-[10px] text-zinc-400 group-hover:text-white/80 font-medium mt-0.5">
-                                Từ 60.000 đ
-                              </span>
+                              {slot.isPast ? (
+                                <span className="text-[10px] font-medium mt-0.5">Đã qua giờ</span>
+                              ) : slot.availableSeats <= 0 ? (
+                                <span className="text-[10px] font-medium mt-0.5 text-red-400">Hết ghế</span>
+                              ) : (
+                                <span className={`text-[10px] font-semibold mt-0.5 ${getSeatCountColor(slot.availableSeats, slot.totalSeats)}`}>
+                                  {slot.availableSeats}/{slot.totalSeats} ghế trống
+                                </span>
+                              )}
                             </button>
                           ))}
                         </div>
