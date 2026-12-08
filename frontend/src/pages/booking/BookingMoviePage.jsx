@@ -319,12 +319,22 @@ const BookingMoviePage = () => {
                       >
                         {movie.title}
                       </h3>
-                      <div className="flex items-center gap-1.5 mt-1 text-[11px] text-zinc-400">
+                      <div className="flex flex-wrap items-center gap-1 mt-1.5">
                         <span className="bg-zinc-800 text-zinc-300 px-1.5 py-0.5 rounded text-[10px] font-semibold flex-shrink-0">
                           {movie.format}
                         </span>
-                        <span>•</span>
-                        <span className="truncate">{movie.genre}</span>
+                        {(movie.genre || '')
+                          .split(',')
+                          .map((g) => g.trim())
+                          .filter(Boolean)
+                          .map((tag) => (
+                            <span
+                              key={tag}
+                              className="px-1.5 py-0.5 rounded-md bg-zinc-900 border border-zinc-700/70 text-[10px] text-zinc-300 font-medium leading-tight"
+                            >
+                              {tag}
+                            </span>
+                          ))}
                       </div>
                     </div>
 

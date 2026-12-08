@@ -137,7 +137,10 @@ export const adminApi = {
     try {
       await axiosClient.delete(`/movies/${id}`);
       const movie = moviesDb.find((m) => m.movieId === Number(id));
-      if (movie) movie.isActive = false;
+      if (movie) {
+        movie.isActive = false;
+        movie.movieStatus = 'ENDED';
+      }
       return { success: true };
     } catch (err) {
       const message = err.response?.data?.message || err.message || 'Lỗi khi ẩn phim';
@@ -152,9 +155,19 @@ export const adminApi = {
   restoreMovie: async (id, movieData) => {
     try {
       let data = movieData;
-      if (!data || !data.title) {
+      if (!data || !data.title || data.description === undefined) {
         const detail = await axiosClient.get(`/movies/${id}`);
         data = detail.data;
+      }
+      const todayStr = new Date().toISOString().split('T')[0];
+      let nextStatus = data.movieStatus;
+      let nextReleaseDate = data.releaseDate ? data.releaseDate : null;
+      if (!nextStatus || nextStatus === 'ENDED') {
+        if (nextReleaseDate && nextReleaseDate > todayStr) {
+          nextStatus = 'COMING_SOON';
+        } else {
+          nextStatus = 'NOW_SHOWING';
+        }
       }
       const payload = {
         title: data.title?.trim(),
@@ -162,14 +175,17 @@ export const adminApi = {
         duration: Number(data.duration),
         genre: data.genre?.trim() || null,
         ageLimit: data.ageLimit,
-        releaseDate: data.releaseDate ? data.releaseDate : null,
-        movieStatus: data.movieStatus,
+        releaseDate: nextReleaseDate,
+        movieStatus: nextStatus,
         posterUrl: data.posterUrl?.trim() || null,
         isActive: true,
       };
       const res = await axiosClient.put(`/movies/${id}`, payload);
       const movie = moviesDb.find((m) => m.movieId === Number(id));
-      if (movie) movie.isActive = true;
+      if (movie) {
+        movie.isActive = true;
+        movie.movieStatus = res.data?.movieStatus || nextStatus;
+      }
       return res.data;
     } catch (err) {
       const message = err.response?.data?.message || err.message || 'Lỗi khi phục hồi phim';

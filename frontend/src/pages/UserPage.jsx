@@ -10,6 +10,8 @@ import {
   Tag, 
   Award, 
   LogOut, 
+  LogIn,
+  UserPlus,
   Camera, 
   Check, 
   X, 
@@ -45,7 +47,7 @@ const formatDateTime = (dateStr) => {
 };
 
 const UserPage = () => {
-  const { user, logout } = useAuth();
+  const { user, loading: authLoading, logout } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -67,7 +69,7 @@ const UserPage = () => {
 
   // Thông tin người dùng
   const [profile, setProfile] = useState(user);
-  const [displayName, setDisplayName] = useState(user?.username || 'Gia Bảo');
+  const [displayName, setDisplayName] = useState(user?.username || '');
   const [phoneNumber, setPhoneNumber] = useState(user?.phone || '');
 
   // Trạng thái modal chỉnh sửa thông tin
@@ -197,9 +199,10 @@ const UserPage = () => {
     };
   }, [activeTab]);
 
-  // Dữ liệu hiển thị
-  const emailDisplay = profile?.email || user?.email || 'baonng.25it@vku.udn.vn';
-  const roleDisplay = profile?.role ? `THÀNH VIÊN ${profile.role}` : (user?.role ? `THÀNH VIÊN ${user.role}` : 'THÀNH VIÊN ADMIN');
+  // Dữ liệu hiển thị (chỉ lấy dữ liệu thật từ user đã đăng nhập, không dùng dữ liệu mock)
+  const emailDisplay = profile?.email || user?.email || '';
+  const resolvedRole = profile?.role || user?.role || '';
+  const roleDisplay = resolvedRole ? `THÀNH VIÊN ${resolvedRole}` : '';
 
   // Lưu thông tin cá nhân lên database
   const handleSaveProfile = async (e) => {
@@ -228,6 +231,63 @@ const UserPage = () => {
       setSavingProfile(false);
     }
   };
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-[#141414] text-white flex flex-col selection:bg-red-600 selection:text-white pb-32">
+        <Header />
+        <main className="flex-1 flex items-center justify-center px-4">
+          <Loader2 className="w-9 h-9 text-[#e50914] animate-spin" />
+        </main>
+        <MessengerButton />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-[#141414] text-white flex flex-col selection:bg-red-600 selection:text-white pb-32">
+        <Header />
+        <main className="flex-1 max-w-lg w-full mx-auto px-4 flex items-center justify-center py-16">
+          <div className="w-full bg-[#1c1c1f] border border-zinc-800/90 rounded-3xl p-8 sm:p-10 text-center shadow-2xl space-y-5">
+            <div className="w-20 h-20 mx-auto rounded-full bg-[#e50914]/15 border-2 border-[#e50914] shadow-[0_0_24px_rgba(229,9,20,0.4)] flex items-center justify-center">
+              <Lock className="w-9 h-9 text-[#e50914]" />
+            </div>
+
+            <div className="space-y-2">
+              <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                Vui lòng đăng nhập
+              </h1>
+              <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                Đăng nhập tài khoản Akashi Cinema để xem thông tin cá nhân, quản lý vé điện tử và kho ưu đãi của bạn.
+              </p>
+            </div>
+
+            <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => navigate('/login')}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#e50914] hover:bg-[#b80710] text-white font-bold text-sm px-7 py-3 rounded-full shadow-lg shadow-red-950/40 transition cursor-pointer"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>Đăng nhập ngay</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigate('/register')}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold text-sm px-6 py-3 rounded-full border border-zinc-700/70 transition cursor-pointer"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>Đăng ký</span>
+              </button>
+            </div>
+          </div>
+        </main>
+        <MessengerButton />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#141414] text-white flex flex-col selection:bg-red-600 selection:text-white pb-32">

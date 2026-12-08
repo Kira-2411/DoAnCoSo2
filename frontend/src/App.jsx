@@ -53,14 +53,16 @@ function App() {
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
-          {/* Tuyến đường luồng Đặt Vé (6 Bước) */}
-          <Route path="/booking" element={<BookingMoviePage />} />
-          <Route path="/booking/movie" element={<BookingMoviePage />} />
-          <Route path="/booking/showtime" element={<BookingShowtimePage />} />
-          <Route path="/booking/food" element={<BookingFoodPage />} />
-          <Route path="/booking/seat" element={<BookingSeatPage />} />
-          <Route path="/booking/accept" element={<BookingAcceptPage />} />
-          <Route path="/booking/pay" element={<BookingPay />} />
+          {/* Tuyến đường luồng Đặt Vé (6 Bước - bắt buộc đăng nhập) */}
+          <Route element={<ProtectedRoute />}>
+            <Route path="/booking" element={<BookingMoviePage />} />
+            <Route path="/booking/movie" element={<BookingMoviePage />} />
+            <Route path="/booking/showtime" element={<BookingShowtimePage />} />
+            <Route path="/booking/food" element={<BookingFoodPage />} />
+            <Route path="/booking/seat" element={<BookingSeatPage />} />
+            <Route path="/booking/accept" element={<BookingAcceptPage />} />
+            <Route path="/booking/pay" element={<BookingPay />} />
+          </Route>
 
           {/* Tuyến đường bảo vệ theo vai trò */}
           <Route

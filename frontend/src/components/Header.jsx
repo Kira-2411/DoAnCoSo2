@@ -75,15 +75,17 @@ const Header = () => {
 
         {/* Right Action Buttons */}
         <div className="flex items-center space-x-3 sm:space-x-4">
-          {/* Nút Quản lí (Pill đỏ) */}
-          <button
-            onClick={handleManageClick}
-            type="button"
-            className="keep-text-white bg-[#e50914] hover:bg-[#b80710] text-white text-xs sm:text-sm font-semibold px-4 py-1.5 rounded-full transition shadow-md shadow-red-950/20 cursor-pointer flex items-center space-x-1"
-          >
-            <Shield className="w-3.5 h-3.5 hidden sm:inline-block" />
-            <span>Quản lí</span>
-          </button>
+          {/* Nút Quản lí (Pill đỏ) — chỉ hiển thị cho ADMIN */}
+          {user?.role === 'ADMIN' && (
+            <button
+              onClick={handleManageClick}
+              type="button"
+              className="keep-text-white bg-[#e50914] hover:bg-[#b80710] text-white text-xs sm:text-sm font-semibold px-4 py-1.5 rounded-full transition shadow-md shadow-red-950/20 cursor-pointer flex items-center space-x-1"
+            >
+              <Shield className="w-3.5 h-3.5 hidden sm:inline-block" />
+              <span>Quản lí</span>
+            </button>
+          )}
 
           {/* Vé của tôi */}
           <button
@@ -153,7 +155,7 @@ const Header = () => {
                       <span>Vé đã đặt</span>
                     </button>
 
-                    {(user.role === 'ADMIN' || user.role === 'STAFF') && (
+                    {user.role === 'ADMIN' && (
                       <button
                         onClick={() => {
                           setUserDropdownOpen(false);
@@ -162,7 +164,7 @@ const Header = () => {
                         className="w-full text-left px-4 py-2 text-zinc-300 hover:bg-zinc-800/70 hover:text-white transition flex items-center space-x-2 cursor-pointer"
                       >
                         <Shield className="w-4 h-4 text-[#e50914]" />
-                        <span>Trang quản trị ({user.role})</span>
+                        <span>Trang quản trị (ADMIN)</span>
                       </button>
                     )}
 

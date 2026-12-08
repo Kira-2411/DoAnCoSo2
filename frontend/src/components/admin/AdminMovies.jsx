@@ -30,6 +30,39 @@ const MOVIE_STATUS_LABELS = {
   ENDED: { text: 'Ngừng chiếu', color: 'bg-zinc-700/40 text-zinc-400 border-zinc-600/30' },
 };
 
+const ALLOWED_GENRES = [
+  'Kinh dị',
+  'Giật gân',
+  'Tâm lý',
+  'Hài',
+  'Lãng mạn',
+  'Hành động',
+  'Phiêu lưu',
+  'Hoạt hình',
+  'Gia đình',
+  'Khoa học viễn tưởng',
+  'Thần thoại',
+  'Tài liệu',
+];
+
+const MAX_GENRES = 3;
+
+const parseSelectedGenres = (genreStr) => {
+  if (!genreStr || typeof genreStr !== 'string') return [];
+  const rawList = genreStr
+    .split(',')
+    .map((g) => g.trim())
+    .filter(Boolean);
+  const matched = [];
+  rawList.forEach((raw) => {
+    const found = ALLOWED_GENRES.find((item) => item.toLowerCase() === raw.toLowerCase());
+    if (found && !matched.includes(found) && matched.length < MAX_GENRES) {
+      matched.push(found);
+    }
+  });
+  return matched;
+};
+
 const INITIAL_FORM_STATE = {
   title: '',
   description: '',
@@ -176,24 +209,59 @@ const AdminMovies = () => {
     setIsModalOpen(true);
   };
 
-  // Mở modal sửa
+  // Mở modal sửa (chỉ cho phép sửa phim đang hiển thị)
   const handleOpenEdit = (movie) => {
+    if (!movie?.isActive) {
+      showToast('Phim đang bị ẩn, vui lòng bấm "Hiện lại" trước khi chỉnh sửa', 'error');
+      return;
+    }
+    const todayStr = new Date().toISOString().split('T')[0];
+    const safeStatus =
+      movie.movieStatus === 'ENDED'
+        ? movie.releaseDate && movie.releaseDate > todayStr
+          ? 'COMING_SOON'
+          : 'NOW_SHOWING'
+        : movie.movieStatus || 'NOW_SHOWING';
     setEditingMovie(movie);
     setFormData({
       title: movie.title || '',
       description: movie.description || '',
       duration: movie.duration || 120,
-      genre: movie.genre || '',
+      genre: parseSelectedGenres(movie.genre).join(', '),
       ageLimit: movie.ageLimit || 'P',
       releaseDate: movie.releaseDate || '',
-      movieStatus: movie.movieStatus || 'NOW_SHOWING',
+      movieStatus: safeStatus,
       posterUrl: movie.posterUrl || '',
     });
     setFormErrors({});
     setIsModalOpen(true);
   };
 
-  // Tự động điều chỉnh trạng thái chiếu phù hợp với ngày khởi chiếu
+  // Chọn / bỏ chọn thể loại (tối đa 3 thể loại trong danh sách cố định)
+  const selectedGenres = parseSelectedGenres(formData.genre);
+
+  const handleToggleGenre = (genreName) => {
+    const current = parseSelectedGenres(formData.genre);
+    let next;
+    if (current.includes(genreName)) {
+      next = current.filter((g) => g !== genreName);
+    } else {
+      if (current.length >= MAX_GENRES) {
+        setFormErrors((prev) => ({
+          ...prev,
+          genre: `Mỗi phim chỉ được chọn tối đa ${MAX_GENRES} thể loại`,
+        }));
+        return;
+      }
+      next = [...current, genreName];
+    }
+    setFormData((prev) => ({ ...prev, genre: next.join(', ') }));
+    if (formErrors.genre) {
+      setFormErrors((prev) => ({ ...prev, genre: null }));
+    }
+  };
+
+  // Tự động điều chỉnh trạng thái chiếu phù hợp với ngày khởi chiếu (chỉ SẮP CHIẾU hoặc ĐANG CHIẾU)
   const handleReleaseDateChange = (dateValue) => {
     let nextStatus = formData.movieStatus;
     if (dateValue) {
@@ -205,12 +273,9 @@ const AdminMovies = () => {
       if (diffDays > 0) {
         // Khởi chiếu tương lai (từ ngày mai trở đi) -> SẮP CHIẾU
         nextStatus = 'COMING_SOON';
-      } else if (diffDays >= -7) {
-        // Trong vòng 7 ngày kể từ ngày khởi chiếu -> ĐANG CHIẾU
-        nextStatus = 'NOW_SHOWING';
       } else {
-        // Quá 7 ngày -> NGỪNG CHIẾU
-        nextStatus = 'ENDED';
+        // Từ hôm nay trở về trước -> ĐANG CHIẾU
+        nextStatus = 'NOW_SHOWING';
       }
     }
     setFormData((prev) => ({
@@ -250,10 +315,12 @@ const AdminMovies = () => {
       const dSelected = new Date(formData.releaseDate);
       const diffDays = Math.round((dSelected - dToday) / (1000 * 60 * 60 * 24));
 
-      if (diffDays > 0 && formData.movieStatus !== 'COMING_SOON') {
+      if (formData.movieStatus === 'ENDED') {
+        errors.movieStatus = 'Chỉ được chọn trạng thái SẮP CHIẾU hoặc ĐANG CHIẾU';
+      } else if (diffDays > 0 && formData.movieStatus !== 'COMING_SOON') {
         errors.movieStatus = 'Phim khởi chiếu từ ngày mai trở đi phải có trạng thái SẮP CHIẾU (COMING_SOON)';
-      } else if (diffDays < -7 && formData.movieStatus !== 'ENDED') {
-        errors.movieStatus = 'Phim đã quá thời hạn chiếu 7 ngày phải có trạng thái NGỪNG CHIẾU (ENDED)';
+      } else if (diffDays < -7) {
+        errors.releaseDate = 'Ngày khởi chiếu không thể quá 7 ngày trước đối với phim đang hiển thị';
       } else if (diffDays <= 0 && diffDays >= -7 && formData.movieStatus === 'COMING_SOON') {
         errors.movieStatus = 'Phim đã đến ngày khởi chiếu không thể để trạng thái SẮP CHIẾU (COMING_SOON)';
       }
@@ -451,7 +518,26 @@ const AdminMovies = () => {
                       </td>
 
                       {/* Genre */}
-                      <td className="py-3 px-4 text-zinc-300">{movie.genre || '—'}</td>
+                      <td className="py-3 px-4 text-zinc-300">
+                        {movie.genre ? (
+                          <div className="flex flex-wrap gap-1 max-w-[220px]">
+                            {movie.genre
+                              .split(',')
+                              .map((g) => g.trim())
+                              .filter(Boolean)
+                              .map((tag) => (
+                                <span
+                                  key={tag}
+                                  className="px-2 py-0.5 rounded-md bg-zinc-800/90 border border-zinc-700/70 text-[11px] text-zinc-200 font-medium"
+                                >
+                                  {tag}
+                                </span>
+                              ))}
+                          </div>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
 
                       {/* Duration */}
                       <td className="py-3 px-4 text-zinc-300">{movie.duration} phút</td>
@@ -492,9 +578,18 @@ const AdminMovies = () => {
                       <td className="py-3 px-4 text-right space-x-2">
                         <button
                           type="button"
+                          disabled={!movie.isActive}
                           onClick={() => handleOpenEdit(movie)}
-                          className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition cursor-pointer"
-                          title="Sửa thông tin phim"
+                          className={`p-1.5 rounded-lg transition ${
+                            movie.isActive
+                              ? 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200 cursor-pointer'
+                              : 'bg-zinc-900 text-zinc-600 cursor-not-allowed opacity-50'
+                          }`}
+                          title={
+                            movie.isActive
+                              ? 'Sửa thông tin phim'
+                              : 'Vui lòng hiện lại phim trước khi chỉnh sửa'
+                          }
                         >
                           <Edit className="w-4 h-4" />
                         </button>
@@ -591,8 +686,18 @@ const AdminMovies = () => {
                   <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-800/80">
                     <button
                       type="button"
+                      disabled={!movie.isActive}
                       onClick={() => handleOpenEdit(movie)}
-                      className="px-3 py-1.5 rounded-lg bg-zinc-800 text-zinc-200 text-xs font-semibold"
+                      title={
+                        movie.isActive
+                          ? 'Sửa thông tin phim'
+                          : 'Vui lòng hiện lại phim trước khi chỉnh sửa'
+                      }
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                        movie.isActive
+                          ? 'bg-zinc-800 text-zinc-200 cursor-pointer'
+                          : 'bg-zinc-900 text-zinc-600 cursor-not-allowed opacity-50'
+                      }`}
                     >
                       Sửa
                     </button>
@@ -669,8 +774,8 @@ const AdminMovies = () => {
             />
           </AdminFormField>
 
-          {/* Hàng 2: Thời lượng, Thể loại & Độ tuổi */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Hàng 2: Thời lượng & Độ tuổi */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <AdminFormField id="movie-duration" label="Thời lượng (phút)" required error={formErrors.duration}>
               <input
                 id="movie-duration"
@@ -681,18 +786,6 @@ const AdminMovies = () => {
                 className={`w-full bg-[#121214] border rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white focus:outline-none transition ${
                   formErrors.duration ? 'border-red-500 ring-1 ring-red-500' : 'border-zinc-700 focus:border-[#e50914]'
                 }`}
-              />
-            </AdminFormField>
-
-            <AdminFormField id="movie-genre" label="Thể loại" error={formErrors.genre}>
-              <input
-                id="movie-genre"
-                type="text"
-                value={formData.genre}
-                onChange={(e) => setFormData({ ...formData, genre: e.target.value })}
-                placeholder="VD: Hành động, Viễn tưởng"
-                maxLength={100}
-                className="w-full bg-[#121214] border border-zinc-700 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white focus:outline-none focus:border-[#e50914] transition"
               />
             </AdminFormField>
 
@@ -710,6 +803,43 @@ const AdminMovies = () => {
               </select>
             </AdminFormField>
           </div>
+
+          {/* Chọn tối đa 3 thể loại cố định */}
+          <AdminFormField
+            id="movie-genre"
+            label={`Thể loại (Đã chọn ${selectedGenres.length}/${MAX_GENRES})`}
+            hint="Chọn tối đa 3 thể loại phù hợp cho bộ phim"
+            error={formErrors.genre}
+          >
+            <div
+              id="movie-genre"
+              className={`flex flex-wrap gap-2 p-3 rounded-xl bg-[#121214] border ${
+                formErrors.genre ? 'border-red-500 ring-1 ring-red-500' : 'border-zinc-700/80'
+              }`}
+            >
+              {ALLOWED_GENRES.map((genreName) => {
+                const isPicked = selectedGenres.includes(genreName);
+                const isLimitReached = !isPicked && selectedGenres.length >= MAX_GENRES;
+                return (
+                  <button
+                    key={genreName}
+                    type="button"
+                    disabled={isLimitReached}
+                    onClick={() => handleToggleGenre(genreName)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition ${
+                      isPicked
+                        ? 'bg-[#e50914] text-white border-[#e50914] shadow-sm shadow-red-950/50 cursor-pointer'
+                        : isLimitReached
+                        ? 'bg-zinc-900/60 text-zinc-600 border-zinc-800 cursor-not-allowed opacity-50'
+                        : 'bg-zinc-900 text-zinc-300 border-zinc-700 hover:border-zinc-500 hover:text-white cursor-pointer'
+                    }`}
+                  >
+                    {genreName}
+                  </button>
+                );
+              })}
+            </div>
+          </AdminFormField>
 
           {/* Hàng 3: Ngày khởi chiếu & Trạng thái chiếu */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -750,7 +880,6 @@ const AdminMovies = () => {
               >
                 <option value="COMING_SOON">Sắp chiếu (COMING_SOON)</option>
                 <option value="NOW_SHOWING">Đang chiếu (NOW_SHOWING)</option>
-                <option value="ENDED">Ngừng chiếu (ENDED)</option>
               </select>
             </AdminFormField>
           </div>
