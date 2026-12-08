@@ -406,9 +406,55 @@ Khách không gọi trực tiếp nhóm này. Khách kiểm tra mã bằng `POST
 
 | Phương thức | Endpoint | Quyền | Mô tả |
 |---|---|---|---|
-| GET | `/reports/summary` | ADMIN | Tổng doanh thu, số vé, số đơn trong kỳ (`from`, `to`) (BR-RPT-01, 02) |
-| GET | `/reports/revenue` | ADMIN | Doanh thu theo ngày hoặc tháng: `groupBy=day|month` |
-| GET | `/reports/top-movies` | ADMIN | Phim bán chạy: `from`, `to`, `limit` |
+| GET | `/reports/summary` | ADMIN | Tổng doanh thu, số vé, số đơn trong kỳ (`from`, `to`) (BR-RPT-01, 02). *Chưa triển khai; tổng cả năm lấy từ `totals` của `/reports/revenue`.* |
+| GET | `/reports/revenue` | ADMIN | Doanh thu theo tháng của một năm: `groupBy=month` (mặc định, hiện chỉ hỗ trợ `month`), `year` (mặc định năm hiện tại). *`groupBy=day` chưa triển khai.* |
+| GET | `/reports/weekday-distribution` | ADMIN | Số vé đã bán theo thứ trong tuần của ngày chiếu: `from`, `to` (`yyyy-MM-dd`, tùy chọn) |
+| GET | `/reports/top-movies` | ADMIN | Phim bán chạy theo số vé: `from`, `to` (theo ngày chiếu), `limit` (1-50, mặc định 10) |
+
+Chỉ tính đơn `PAID`. Doanh thu theo tháng tính theo thời điểm thanh toán `SUCCESS` đầu tiên của đơn (BR-RPT-01).
+
+**GET `/reports/revenue?groupBy=month&year=2026`** → `200`
+```json
+{
+  "year": 2026,
+  "groupBy": "month",
+  "items": [
+    {
+      "month": 3,
+      "totalRevenue": 385000,
+      "ticketRevenue": 200000,
+      "popcornRevenue": 110000,
+      "drinkRevenue": 30000,
+      "comboRevenue": 65000,
+      "otherFoodRevenue": 0,
+      "discountTotal": 20000,
+      "ticketCount": 2,
+      "bookingCount": 1
+    }
+  ],
+  "totals": { "month": null, "totalRevenue": 385000, "...": "cùng cấu trúc như một phần tử items" }
+}
+```
+`items` luôn đủ 12 tháng. `totalRevenue = ticketRevenue + popcornRevenue + drinkRevenue + comboRevenue + otherFoodRevenue - discountTotal`. Đồ ăn được phân loại theo `foods.category` (hoặc tên): chứa "combo" → combo, "bắp" → bắp, "nước" → nước, còn lại → món khác.
+
+**GET `/reports/weekday-distribution?from=2026-01-01&to=2026-12-31`** → `200`
+```json
+{
+  "totalTickets": 3,
+  "items": [
+    { "dayOfWeek": 1, "label": "Thứ 2", "ticketCount": 2, "bookingCount": 1, "percent": 66.7 }
+  ]
+}
+```
+`items` luôn đủ 7 phần tử (`dayOfWeek` 1 = Thứ 2 … 7 = Chủ nhật).
+
+**GET `/reports/top-movies?from=2026-01-01&to=2026-12-31&limit=10`** → `200`
+```json
+[
+  { "movieId": 1, "title": "Hành Trình Về Phía Biển", "posterUrl": null, "ticketCount": 2, "bookingCount": 1, "ticketRevenue": 200000 }
+]
+```
+Lỗi: `400 VALIDATION_ERROR` khi tham số sai (`groupBy` khác `month`, `limit` ngoài 1-50, `to` trước `from`, ngày sai định dạng); `401`/`403` khi không phải ADMIN.
 
 ---
 

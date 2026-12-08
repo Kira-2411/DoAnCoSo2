@@ -114,6 +114,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/api/promotions/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/promotions/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/rooms", "/api/rooms/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/reports", "/api/reports/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/uploads/signature").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/users/me/bookings").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/users/me").authenticated()
