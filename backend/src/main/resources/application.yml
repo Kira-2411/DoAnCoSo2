@@ -53,3 +53,6 @@ akashi:
     account-number: ${SEPAY_ACCOUNT_NUMBER:}
     account-name: ${SEPAY_ACCOUNT_NAME:AKASHI CINEMA}
     webhook-api-key: ${SEPAY_WEBHOOK_API_KEY:}
+  mail-script:
+    url: ${MAIL_SCRIPT_URL:}
+    secret: ${MAIL_SCRIPT_SECRET:}
