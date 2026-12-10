@@ -171,7 +171,7 @@ Không có endpoint xóa người dùng (BR-USER-02). Phản hồi không bao gi
 | GET | `/showtimes` | Public | Tra cứu suất chiếu, lọc `movieId`, `date`, `roomId`. Chỉ trả suất trong cửa sổ `showtime-booking-window-days` (BR-SHOW-07) |
 | GET | `/showtimes/{id}` | Public | Chi tiết một suất chiếu |
 | GET | `/showtimes/{id}/seats` | Public | Sơ đồ ghế của suất kèm trạng thái `AVAILABLE`, `HELD`, `SOLD` và giá từng ghế (BR-HOLD-07) |
-| GET | `/showtimes/{id}/seat-events` | Public | Luồng SSE (`text/event-stream`) đẩy thay đổi trạng thái ghế (BR-RT-01 đến 04) |
+| GET | `/showtimes/{id}/seat-events` | Public | Luồng SSE (`text/event-stream`) đẩy thay đổi trạng thái ghế (BR-RT-01 đến 04). *Chưa triển khai: frontend tải lại `/seats` khi cần.* |
 | POST | `/showtimes` | ADMIN | Tạo suất chiếu: `{ movieId, roomId, startTime, priceMultiplier }`. `endTime` do hệ thống tính (BR-SHOW-01 đến 04) |
 | PUT | `/showtimes/{id}` | ADMIN | Sửa suất chiếu (BR-SHOW-05). `409 HAS_PAID_BOOKINGS` nếu đã có đơn thanh toán |
 | DELETE | `/showtimes/{id}` | ADMIN | **Hủy** suất: đặt `isActive = false` (BR-SHOW-06). `409 HAS_PAID_BOOKINGS` nếu còn đơn đã thanh toán |
@@ -217,7 +217,7 @@ Sự kiện SSE: `event: seat-update`, dữ liệu `{ "showId": 15, "seatIds": [
 // 409 SEAT_UNAVAILABLE, details.conflictSeatIds = [2]
 ```
 
-`POST /seat-holds/release` body: `{ "showId": 15, "holderToken": "...", "seatIds": [1] }` (bỏ `seatIds` để nhả hết). Chỉ chủ của `holderToken` nhả được. Thời hạn giữ lấy theo `seat-hold-minutes`, không cố định trong API.
+`POST /seat-holds/release` body: `{ "showId": 15, "holderToken": "...", "seatIds": [1] }` (bỏ `seatIds` để nhả hết). Chỉ chủ của `holderToken` nhả được. Thời hạn giữ ghế hiện là **5 phút** (`SeatHoldService.SEAT_HOLD_MINUTES`), tối đa **10 ghế** mỗi lần giữ.
 
 ---
 
@@ -228,10 +228,12 @@ Sự kiện SSE: `event: seat-update`, dữ liệu `{ "showId": 15, "seatIds": [
 | POST | `/bookings/preview` | CUSTOMER, STAFF | Xem trước giá (ghế, đồ ăn, khuyến mãi) mà **không** tạo đơn (BR-PRC-04, BR-PROMO-01 đến 03) |
 | POST | `/bookings` | CUSTOMER, STAFF | Tạo đơn `PENDING` từ các ghế đang giữ (BR-BOOK-01 đến 06) |
 | GET | `/bookings/{id}` | Chủ đơn, STAFF, ADMIN | Chi tiết đơn. Frontend gọi định kỳ (3 đến 5 giây) trên trang thanh toán để biết khi nào đơn thành `PAID` |
-| GET | `/bookings/code/{bookingCode}` | STAFF, ADMIN | Tra cứu đơn theo mã đặt vé (BR-CTR-04) |
-| GET | `/bookings` | STAFF, ADMIN | Danh sách đơn, lọc `status`, `channel`, `showId`, `from`, `to`, phân trang |
-| POST | `/bookings/{id}/cancel` | Chủ đơn, STAFF, ADMIN | Hủy đơn. Chủ đơn và STAFF/ADMIN hủy được đơn `PENDING`; chỉ STAFF/ADMIN hủy được đơn `PAID` và trước giờ chiếu `paid-cancel-cutoff-minutes` (BR-CAN-01, BR-CAN-03, BR-CAN-05) |
-| POST | `/bookings/{id}/resend-ticket` | Chủ đơn | Gửi lại email vé cho đơn `PAID` (BR-TIC-02) |
+| GET | `/bookings/code/{bookingCode}` | STAFF, ADMIN | Tra cứu đơn theo mã đặt vé (BR-CTR-04). *Chưa triển khai.* |
+| GET | `/bookings` | STAFF, ADMIN | Danh sách đơn, lọc `status`, `channel`, `showId`, `from`, `to`, phân trang. *Chưa triển khai.* |
+| POST | `/bookings/{id}/cancel` | Chủ đơn, STAFF, ADMIN | Hủy đơn `PENDING` (BR-CAN-01). Đơn `PAID` hiện trả `409 BOOKING_ALREADY_PAID`; hủy đơn đã thanh toán (BR-CAN-03) *chưa triển khai* |
+| POST | `/bookings/{id}/resend-ticket` | Chủ đơn | Gửi lại email vé cho đơn `PAID` (BR-TIC-02). *Chưa triển khai; email vé được gửi tự động khi đơn thành `PAID`.* |
+
+Lịch sử đặt vé của người dùng đang đăng nhập: `GET /users/me/bookings` (mục 2).
 
 Đơn của người khác trả `404` (BR-ROLE-02). Đơn tạo bởi STAFF tự động có `channel = COUNTER`, `createdBy` là nhân viên đó và `userId` để trống (BR-CTR-02); đơn tạo bởi CUSTOMER có `channel = ONLINE`.
 
@@ -279,32 +281,45 @@ Lỗi thường gặp: `409 HOLD_EXPIRED` (ghế hết hạn hoặc không thu�
 
 ---
 
-## 7. Thanh toán (`/api/bookings/{id}/payments`, `/api/payments`)
+## 7. Thanh toán (`/api/payments`)
+
+Thanh toán chuyển khoản dùng **SePay** (QR và webhook). Tiền mặt tại quầy do STAFF/ADMIN xác nhận thủ công.
 
 | Phương thức | Endpoint | Quyền | Mô tả |
 |---|---|---|---|
-| POST | `/bookings/{id}/payments` | Chủ đơn, STAFF, ADMIN | Tạo yêu cầu thanh toán chuyển khoản `BANK_TRANSFER` và trả mã QR (BR-PAY-05) |
-| POST | `/bookings/{id}/confirm-cash` | STAFF, ADMIN | Xác nhận đã thu tiền mặt, hoàn tất đơn (BR-PAY-12, BR-PAY-13) |
-| POST | `/payments/casso-webhook` | Public (xác thực bằng khóa bí mật của Casso) | Nhận thông báo giao dịch từ Casso (BR-PAY-06 đến 11) |
-| GET | `/payments/needs-review` | ADMIN | Giao dịch cần đối soát hoàn tiền: sai số tiền hoặc trễ hạn (BR-PAY-11) |
+| POST | `/payments/bank-transfer` | Chủ đơn, STAFF, ADMIN | Tạo thanh toán chuyển khoản cho đơn `PENDING` và trả mã QR SePay (BR-PAY-05) |
+| POST | `/payments/sepay/webhook` | Public (xác thực bằng header `Authorization` chứa khóa `SEPAY_WEBHOOK_API_KEY`) | Nhận thông báo giao dịch từ SePay (BR-PAY-06 đến 11) |
+| POST | `/payments/confirm-manual` | STAFF, ADMIN | Xác nhận đã thu tiền thủ công (tiền mặt hoặc đối soát), hoàn tất đơn thành `PAID` (BR-PAY-12, BR-PAY-13) |
 
-`POST /bookings/{id}/payments` body: `{ "method": "BANK_TRANSFER" }` → `201`:
+Body của `bank-transfer` và `confirm-manual`: `{ "bookingId": 101 }`.
+
+`POST /payments/bank-transfer` → `200`:
 
 ```json
 {
   "paymentId": 55,
-  "method": "BANK_TRANSFER",
-  "status": "PENDING",
+  "bookingId": 101,
+  "bookingCode": "AKS7K2M9QX",
   "amount": 243000,
+  "bankCode": "MB",
+  "accountNumber": "0123456789",
+  "accountName": "AKASHI CINEMA",
   "transferContent": "AKS7K2M9QX",
-  "qrData": "<chuỗi hoặc đường dẫn ảnh QR>",
+  "qrUrl": "https://qr.sepay.vn/img?acc=...&bank=MB&amount=243000&des=AKS7K2M9QX",
+  "paymentStatus": "PENDING",
   "expiresAt": "2026-10-20T19:40:00"
 }
 ```
 
-- Khách online chỉ dùng `BANK_TRANSFER` (BR-PAY-13). Tiền mặt chỉ qua `confirm-cash`.
-- Webhook luôn xử lý idempotent theo `transaction_id` (BR-PAY-08). Cấu trúc dữ liệu Casso gửi và mã phản hồi cần trả: theo tài liệu của Casso, chưa chốt (BR-PAY-06).
-- Webhook không dùng JWT. Nó phải được mở công khai trong `SecurityConfig` nhưng chỉ chấp nhận request qua được bước xác thực nguồn gửi.
+`POST /payments/confirm-manual` → `200`: `{ "success": true, "bookingStatus": "PAID" }`.
+
+Lỗi thường gặp: `404 NOT_FOUND`, `409 BOOKING_ALREADY_PAID`, `409 BOOKING_NOT_PENDING`, `409 BOOKING_EXPIRED`, `409 SEAT_HOLD_EXPIRED` (xác nhận thủ công khi ghế giữ đã hết hạn), `503 PAYMENT_CONFIG_MISSING` (chưa cấu hình `SEPAY_ACCOUNT_NUMBER`), `401 INVALID_WEBHOOK_AUTH`, `400 INVALID_PAYLOAD`.
+
+- Khách online dùng chuyển khoản. Tiền mặt chỉ qua `confirm-manual` (BR-PAY-13).
+- Webhook luôn xử lý idempotent theo `transaction_id` (dạng `SEPAY-<id>`, BR-PAY-08), và luôn trả `200 { "success": true }` khi xử lý xong hoặc bỏ qua giao dịch không liên quan.
+- Webhook không dùng JWT. Nó được mở công khai trong `SecurityConfig` nhưng chỉ xử lý khi header `Authorization` khớp khóa cấu hình.
+- Frontend gọi định kỳ `GET /bookings/{id}` (3 đến 5 giây) để biết khi nào đơn thành `PAID`.
+- *Chưa triển khai:* `GET /payments/needs-review` (đối soát giao dịch sai số tiền hoặc trễ hạn, BR-PAY-11) và `POST /bookings/{id}/confirm-cash`.
 
 ---
 

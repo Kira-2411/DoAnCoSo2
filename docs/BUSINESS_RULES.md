@@ -21,8 +21,8 @@ Dữ liệu tham chiếu: `docs/Thiet_Ke_CSDL_Akashi_Cinema_Web.docx` (16 bảng
 
 | Tham số | Mặc định | Ý nghĩa |
 |---|---|---|
-| `seat-hold-minutes` | 10 | Thời gian giữ ghế kể từ lúc chọn |
-| `max-seats-per-booking` | 8 | Số ghế tối đa trong một đơn (chưa chốt) |
+| `seat-hold-minutes` | 5 | Thời gian giữ ghế kể từ lúc chọn (hiện là hằng số `SEAT_HOLD_MINUTES` trong `SeatHoldService`) |
+| `max-seats-per-booking` | 10 | Số ghế tối đa trong một đơn (hằng số `MAX_SEATS_PER_BOOKING` trong `SeatHoldService`) |
 | `max-food-quantity-per-item` | 10 | Số lượng tối đa của mỗi món trong một đơn (chưa chốt) |
 | `online-sales-close-minutes` | 15 | Đóng bán online trước giờ chiếu bao nhiêu phút (chưa chốt) |
 | `showtime-cleaning-minutes` | 15 | Thời gian dọn phòng cộng vào `end_time` (chưa chốt) |
@@ -30,7 +30,7 @@ Dữ liệu tham chiếu: `docs/Thiet_Ke_CSDL_Akashi_Cinema_Web.docx` (16 bảng
 | `paid-cancel-cutoff-minutes` | 60 | Chỉ được hủy đơn đã thanh toán trước giờ chiếu ít nhất N phút |
 | `otp-expiry-minutes` | 5 | Thời hạn của mã OTP |
 | `otp-max-attempts` | 5 | Số lần nhập sai OTP tối đa |
-| `otp-resend-seconds` | 60 | Khoảng cách tối thiểu giữa hai lần gửi OTP |
+| `otp-resend-seconds` | 30 | Khoảng cách tối thiểu giữa hai lần gửi OTP (`akashi.otp.resend-seconds`) |
 | `otp-max-per-hour` | 5 | Số OTP tối đa gửi cho một email trong một giờ |
 | `jwt-expiry-minutes` | 60 | Thời hạn access token |
 | `login-max-failures` | 5 | Số lần đăng nhập sai liên tiếp trước khi tạm khóa |
@@ -208,17 +208,17 @@ Thực hiện trong **một transaction** khi thanh toán thành công:
 - **BR-PAY-01:** Một đơn có thể có nhiều dòng `payments` (thanh toán lại khi lần đầu thất bại). Tại một thời điểm, một đơn chỉ có tối đa một dòng `PENDING`.
 - **BR-PAY-02:** Số tiền thanh toán hợp lệ phải **đúng bằng** `[bookings.total_price]`.
 - **BR-PAY-03:** `payment_status` chỉ đi một chiều: `PENDING → SUCCESS` hoặc `PENDING → FAILED`. Trạng thái cuối không sửa lại.
-- **BR-PAY-04:** Hai phương thức: `BANK_TRANSFER` (chuyển khoản QR, tự động qua Casso) và `CASH` (tiền mặt tại quầy, do nhân viên xác nhận).
+- **BR-PAY-04:** Hai phương thức: `BANK_TRANSFER` (chuyển khoản QR, tự động qua SePay) và `CASH` (tiền mặt tại quầy, do nhân viên xác nhận).
 
-### 8.2. Chuyển khoản qua Casso (MUST)
+### 8.2. Chuyển khoản qua SePay (MUST)
 
 - **BR-PAY-05:** Khi khách chọn chuyển khoản, hệ thống tạo `payments` `PENDING` (`amount = total_price`) và trả mã QR chứa số tiền cùng nội dung chuyển khoản là `booking_code`. Trang thanh toán hiển thị đồng hồ đếm ngược theo `expires_at`.
-- **BR-PAY-06:** Endpoint webhook phải **xác thực nguồn gửi** theo cơ chế Casso cung cấp (khóa bí mật/chữ ký), khóa này lấy từ biến môi trường. Không xác thực được thì từ chối và không xử lý. *Chi tiết xác thực và mã phản hồi cần trả: xem tài liệu Casso, chưa chốt.*
+- **BR-PAY-06:** Endpoint webhook (`POST /api/payments/sepay/webhook`) **xác thực nguồn gửi** bằng header `Authorization` chứa khóa lấy từ biến môi trường `SEPAY_WEBHOOK_API_KEY`. Không xác thực được hoặc chưa cấu hình khóa thì từ chối (`401 INVALID_WEBHOOK_AUTH`) và không xử lý. Chỉ xử lý giao dịch tiền vào, giao dịch khác bị bỏ qua.
 - **BR-PAY-07:** Khớp giao dịch với đơn bằng cách tìm `booking_code` trong nội dung chuyển khoản, **không phân biệt hoa thường** và bỏ khoảng trắng/ký tự phân cách. Không tìm thấy mã thì chỉ ghi log, không làm gì với đơn.
-- **BR-PAY-08 (idempotent):** `[payments.transaction_id]` là duy nhất. Webhook gửi lại cùng giao dịch thì **không xử lý lần hai**, vẫn trả phản hồi thành công theo yêu cầu của Casso.
+- **BR-PAY-08 (idempotent):** `[payments.transaction_id]` (dạng `SEPAY-<id giao dịch>`) là duy nhất. Webhook gửi lại cùng giao dịch thì **không xử lý lần hai**, vẫn trả `200 { "success": true }`.
 - **BR-PAY-09:** Nguyên văn dữ liệu webhook lưu vào `[payments.raw_payload]` để đối soát.
 - **BR-PAY-10:** Số tiền chuyển **đúng** và đơn đang `PENDING` còn hạn thì hoàn tất đơn theo mục 7.3; ghi `[paid_at]` bằng thời điểm giao dịch.
-- **BR-PAY-11 (trường hợp ngoại lệ):** Chuyển **sai số tiền** (thiếu hoặc thừa), hoặc chuyển **sau khi đơn đã `EXPIRED`/`CANCELLED`**: hệ thống ghi nhận giao dịch nhưng **không** đổi trạng thái đơn và không tạo `booking_seats` (vì ghế đã được nhả). Giao dịch này hiện trong danh sách “cần đối soát hoàn tiền” của Admin. Hoàn tiền thực hiện thủ công ngoài hệ thống. Đây là giới hạn của phiên bản 1.0.
+- **BR-PAY-11 (trường hợp ngoại lệ):** Chuyển **sai số tiền** (thiếu hoặc thừa), hoặc chuyển **sau khi đơn đã `EXPIRED`/`CANCELLED`**: hệ thống ghi nhận giao dịch nhưng **không** đổi trạng thái đơn và không tạo `booking_seats` (vì ghế đã được nhả). Giao dịch này hiện trong danh sách “cần đối soát hoàn tiền” của Admin. Hoàn tiền thực hiện thủ công ngoài hệ thống. Đây là giới hạn của phiên bản 1.0. *Hiện giao dịch được ghi vào bảng `payments` (kèm `raw_payload`); endpoint liệt kê “cần đối soát” chưa triển khai.*
 
 ### 8.3. Tiền mặt tại quầy (MUST)
 
@@ -248,6 +248,8 @@ Thực hiện trong **một transaction** khi thanh toán thành công:
 
 ## 11. Tác vụ định kỳ (MUST)
 
+> **Hiện trạng triển khai:** mới có `MovieStatusScheduler` (cập nhật trạng thái phim lúc khởi động và 00:00 mỗi ngày). Các tác vụ dọn hold, đơn hết hạn và OTP bên dưới **chưa triển khai**; hiện hold và đơn hết hạn được kiểm tra theo `expires_at` ngay khi truy cập (BR-JOB-01).
+
 Chạy bằng `@Scheduled`, mỗi tác vụ idempotent (chạy lại nhiều lần vẫn đúng).
 
 | Tác vụ | Chu kỳ gợi ý | Việc làm |
@@ -261,6 +263,8 @@ Chạy bằng `@Scheduled`, mỗi tác vụ idempotent (chạy lại nhiều l�
 ---
 
 ## 12. Cập nhật ghế thời gian thực (MUST)
+
+> **Hiện trạng triển khai:** SSE **chưa triển khai**. Frontend tải lại sơ đồ ghế qua `GET /api/showtimes/{id}/seats` khi cần.
 
 - **BR-RT-01:** Dùng SSE theo từng suất chiếu: client mở một kết nối tới endpoint của `show_id` đang xem sơ đồ ghế. Xem sơ đồ không cần đăng nhập.
 - **BR-RT-02:** Backend đẩy sự kiện **sau khi transaction commit**, không đẩy khi chưa commit. Các loại sự kiện: ghế bị giữ (`HELD`), ghế được nhả (`AVAILABLE`), ghế đã bán (`SOLD`); nội dung gồm `show_id` và danh sách `seat_id`.
@@ -280,6 +284,7 @@ Chạy bằng `@Scheduled`, mỗi tác vụ idempotent (chạy lại nhiều l�
 
 - **BR-RPT-01:** Chỉ tính đơn `PAID`. Doanh thu theo kỳ tính từ `[payments.paid_at]` của các thanh toán `SUCCESS`; đơn đã `CANCELLED` sau khi thanh toán không tính vào doanh thu của hệ thống.
 - **BR-RPT-02:** Số vé bán = số dòng `booking_seats` của đơn `PAID`. Có thể thống kê theo phim, theo ngày, theo kênh `[channel]`.
+- **BR-RPT-03 (đã triển khai):** Trang Thống kê của Admin gồm ba báo cáo (`/api/reports/*`, xem `docs/API.md` mục 13): (1) doanh thu từng tháng của một năm, tách riêng tiền vé, bắp, nước, combo, món khác và giảm giá; đơn tính vào tháng của lần thanh toán `SUCCESS` đầu tiên; (2) phân bố vé theo thứ trong tuần của ngày chiếu; (3) top phim theo số vé bán ra (dùng để xác định “phim hot”, vì hệ thống chưa có đánh giá hay yêu thích).
 
 ### 13.3. Đồ ăn và tin tức
 
@@ -294,14 +299,14 @@ Các quy tắc dưới đây đang dùng giá trị tạm. Đổi thì sửa tha
 
 | # | Nội dung | Giá trị hiện tại |
 |---|---|---|
-| 1 | Thời gian giữ ghế | 10 phút, không gia hạn khi tạo đơn (BR-HOLD-04) |
-| 2 | Số ghế tối đa mỗi đơn | 8 |
+| 1 | Thời gian giữ ghế | 5 phút, không gia hạn khi tạo đơn (BR-HOLD-04) |
+| 2 | Số ghế tối đa mỗi đơn | 10 |
 | 3 | Đóng bán online trước giờ chiếu | 15 phút; quầy bán đến giờ bắt đầu |
 | 4 | Thời gian dọn phòng giữa hai suất | 15 phút |
 | 5 | Ghế Couple | Một dòng là một ghế đôi, giá cho cả đôi |
 | 6 | Hủy đơn đã thanh toán | Chỉ STAFF/ADMIN, trước giờ chiếu 60 phút, hoàn tiền thủ công |
 | 7 | Thanh toán sai số tiền hoặc trễ hạn | Chỉ ghi nhận, đối soát thủ công |
-| 8 | Xác thực webhook Casso và mã phản hồi | Cần đọc tài liệu Casso |
+| 8 | Xác thực webhook thanh toán | Đã chốt: SePay, header `Authorization` chứa khóa `SEPAY_WEBHOOK_API_KEY` |
 | 9 | Giữ ghế cần đăng nhập | Có, khách vãng lai không giữ được ghế |
 | 10 | Nơi lưu token đăng nhập ở frontend | `localStorage` (đơn giản; có rủi ro XSS) |
 

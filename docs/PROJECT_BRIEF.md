@@ -8,7 +8,7 @@ Hệ thống đặt vé xem phim trực tuyến. Khách hàng xem phim, chọn s
 |---|---|
 | `docs/BUSINESS_RULES.md` | Quy tắc nghiệp vụ, mỗi quy tắc có mã `BR-...` |
 | `docs/API.md` | Đặc tả endpoint, định dạng request, response và lỗi |
-| `docs/Thiet_Ke_CSDL_Akashi_Cinema_Web.docx` | Mô tả 16 bảng và từng cột |
+| `docs/Thiet_Ke_CSDL_Akashi_Cinema_Web.docx` | Mô tả 16 bảng và từng cột (hiện chưa có trong repo) |
 | `backend/src/main/resources/db/migration/` | Cấu trúc bảng thực tế (Flyway) |
 
 Khi các tài liệu mâu thuẫn nhau, **dừng lại và hỏi**, không tự chọn một bên.
@@ -22,13 +22,13 @@ Khi các tài liệu mâu thuẫn nhau, **dừng lại và hỏi**, không tự 
 | Backend | Java (`pom.xml` khai báo 17, môi trường dev dùng JDK 21), Spring Boot 3.2.5 (Web, Data JPA, Security, Validation), Lombok |
 | Cơ sở dữ liệu | MySQL 8.0, chạy bằng Docker; cấu trúc bảng do **Flyway** quản lý |
 | Xác thực | JWT (thư viện jjwt 0.12.5), mật khẩu băm BCrypt |
-| Frontend | React + Vite, Tailwind CSS, axios, React Router, TanStack Query |
-| Realtime ghế | SSE (Server-Sent Events) |
+| Frontend | React 18 + Vite, Tailwind CSS 4, axios, React Router, Recharts (biểu đồ thống kê admin), lucide-react (icon) |
+| Realtime ghế | Chưa triển khai SSE; frontend tải lại sơ đồ ghế qua API (dự kiến SSE theo `BUSINESS_RULES.md` mục 12) |
 | Lưu ảnh | Cloudinary (tải trực tiếp từ trình duyệt) |
-| Email | Spring Mail (gửi OTP và vé) |
-| Thanh toán | Chuyển khoản QR qua Casso (webhook) và tiền mặt tại quầy |
+| Email | Spring Mail (gửi OTP và vé); trên cloud có thể gửi qua Google Apps Script webhook (`MAIL_SCRIPT_URL`) |
+| Thanh toán | Chuyển khoản QR qua **SePay** (webhook) và tiền mặt do STAFF/ADMIN xác nhận |
 
-Không đổi công nghệ hoặc thêm thư viện mới khi chưa được đồng ý.
+| Triển khai và CI | Backend đóng gói bằng `backend/Dockerfile` (JDK 21); frontend host trên Cloudflare Pages; GitHub Actions chạy build frontend và `mvn test` |
 
 ---
 
@@ -67,6 +67,8 @@ DoAnCoSo2/
 │       └── main.jsx
 ├── docs/
 ├── docker-compose.yml             # chỉ chứa MySQL cho môi trường dev
+├── .github/workflows/ci.yml       # CI: build frontend, mvn test backend
+├── backend/Dockerfile             # đóng gói backend để triển khai
 ├── .env                           # không commit
 ├── .env.example
 └── README.md
@@ -74,7 +76,7 @@ DoAnCoSo2/
 
 Cách đọc cây: `├──` là một mục nằm trong thư mục cha, `└──` là mục cuối, tên có `/` ở cuối là thư mục, phần sau `#` là ghi chú.
 
-Thư mục sẽ tạo thêm khi cần, chỉ tạo khi làm đến tính năng tương ứng: `enums/`, `mapper/`, `scheduler/`, `util/` (backend); `contexts/`, `routes/`, `utils/` (frontend). Backend **chia theo tầng**: mọi controller nằm trong `controller/`, mọi service trong `service/`, không tạo thư mục theo tính năng.
+Thư mục backend đã có thêm: `enums/`, `scheduler/`. Thư mục frontend đã có thêm: `contexts/` (`AuthContext`, `BookingContext`, `ThemeContext`), `routes/` (`ProtectedRoute`), `utils/`, `mocks/`, `components/admin/`, `components/booking/`, `pages/booking/`, `pages/auth/`. Thư mục sẽ tạo thêm khi cần: `mapper/`, `util/` (backend). Backend **chia theo tầng**: mọi controller nằm trong `controller/`, mọi service trong `service/`, không tạo thư mục theo tính năng.
 
 ---
 
@@ -83,7 +85,7 @@ Thư mục sẽ tạo thêm khi cần, chỉ tạo khi làm đến tính năng t
 1. **Tạo `.env`** ở thư mục gốc từ `.env.example`, điền giá trị. Không commit file này.
 2. **Bật MySQL:** `docker compose up -d mysql`. MySQL nghe ở `localhost:${DB_PORT}` (mặc định **3307**, tránh đụng MySQL cài sẵn ở 3306). Tên database `Akashi_Cinema` (phân biệt hoa thường).
 3. **Chạy backend:** chạy lớp `AkashiCinemaApplication` bằng IDE (JDK 21). Spring đọc `.env` qua `spring.config.import`. Lần chạy đầu Flyway tự tạo bảng và nạp dữ liệu mẫu. Backend nghe ở `http://localhost:8080`.
-4. **Chạy frontend:** trong `frontend/` chạy `npm install` rồi `npm run dev` (cổng 5173). Vite chuyển tiếp `/api` sang `http://localhost:8080`.
+4. **Chạy frontend:** trong `frontend/` chạy `npm install --legacy-peer-deps` rồi `npm run dev` (cổng 5173). Vite chuyển tiếp `/api` sang `http://localhost:8080`. Cờ `--legacy-peer-deps` cần vì `@vitejs/plugin-react` và `vite` xung đột phiên bản peer.
 
 Tài khoản mẫu (từ `V2__seed_dev_data.sql`, chỉ dùng cho dev, cùng mật khẩu `Akashi@2026`):
 
@@ -150,5 +152,5 @@ Kiểm tra nhanh: `SHOW TABLES;` trong database `Akashi_Cinema` phải có 17 b�
 
 ## 7. Trạng thái hiện tại
 
-- **Đã xong:** MySQL chạy bằng Docker; Flyway tạo 16 bảng (`V1`) và nạp dữ liệu mẫu (`V2`); backend khởi động và kết nối được database.
-- **Tiếp theo:** đăng nhập (`POST /api/auth/login`, `GET /api/auth/me`) theo `docs/API.md` mục 1 và `docs/BUSINESS_RULES.md` mục 3.
+- **Đã xong:** MySQL chạy bằng Docker; Flyway tạo 16 bảng (`V1`) và nạp dữ liệu mẫu (`V2`); xác thực (đăng ký OTP, đăng nhập, quên mật khẩu); phim, suất chiếu, giữ ghế, đặt vé, khuyến mãi, đồ ăn, tin tức, quản lý người dùng; thanh toán chuyển khoản qua SePay và xác nhận thủ công; email vé; tải ảnh Cloudinary; thống kê admin (doanh thu theo tháng, ngày xem phim nhiều nhất, phim hot); frontend dùng API thật (`mocks/` chỉ còn hàm tiện ích `calculateEndTime`), có chế độ sáng/tối; Dockerfile, CI, cấu hình Cloudflare Pages.
+- **Chưa triển khai (có trong tài liệu):** cập nhật ghế realtime qua SSE; các tác vụ định kỳ dọn hold, đơn hết hạn, OTP; tra cứu và liệt kê đơn cho STAFF/ADMIN (`GET /bookings`, `/bookings/code/{code}`); hủy đơn đã thanh toán; gửi lại vé; danh sách giao dịch cần đối soát; `reports/summary`, `groupBy=day`.
