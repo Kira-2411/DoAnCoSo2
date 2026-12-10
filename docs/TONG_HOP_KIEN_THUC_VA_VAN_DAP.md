@@ -41,7 +41,7 @@ Khi hội đồng hỏi: *"Tại sao em chọn công nghệ này mà không ch�
 | **Database Migration** | **Flyway** | - Quản lý phiên bản CSDL theo mã nguồn (`V1__...`, `V2__...`).<br>- Giúp tự động tạo bảng và nạp dữ liệu mẫu khi khởi động app, tránh việc export/import file `.sql` thủ công gây sai lệch dữ liệu. |
 | **Xác thực** | **JWT (jjwt 0.12.5) + BCrypt** | - Stateless authentication: Server không cần lưu Session trong RAM, dễ dàng mở rộng (scalable).<br>- BCrypt tự động sinh Salt ngẫu nhiên và băm mật khẩu một chiều chống tấn công Rainbow Table. |
 | **Realtime Ghế** | **Server-Sent Events (SSE)** | - Truyền dữ liệu trạng thái ghế (HELD, AVAILABLE, SOLD) theo 1 chiều từ Server xuống hàng ngàn Client.<br>- Nhẹ hơn và ít tốn tài nguyên hơn WebSocket (vì client chỉ nhận broadcast chứ không cần gửi dữ liệu ngược lại qua socket). Tự động reconnect tốt qua HTTP tiêu chuẩn. |
-| **Thanh toán** | **Casso Webhook (VietQR)** | - Tự động hóa thanh toán ngân hàng qua mã QR chuẩn Napas247, webhook phản hồi ngay lập tức khi tiền vào tài khoản để kích hoạt vé mà không cần cổng thanh toán trung gian rườm rà. |
+| **Thanh toán** | **SePay Webhook (VietQR)** | - Tự động hóa thanh toán ngân hàng qua mã QR chuẩn Napas247, webhook phản hồi ngay lập tức khi tiền vào tài khoản để kích hoạt vé mà không cần cổng thanh toán trung gian rườm rà. |
 | **Lưu trữ Media** | **Cloudinary** | - Lưu trữ hình ảnh poster phim, avatar bên ngoài để giảm tải dung lượng ổ cứng của server và tận dụng CDN phân phối ảnh siêu tốc. |
 
 ---
@@ -145,6 +145,8 @@ sequenceDiagram
 
 ### 4.2. Quy trình Giữ Ghế & Đặt Vé Realtime (Concurrency & Booking Flow)
 
+> **Lưu ý hiện trạng:** giữ ghế hiện hết hạn sau **5 phút**, tối đa 10 ghế mỗi lần. Phần broadcast qua SSE trong sơ đồ dưới đây là thiết kế **chưa triển khai**: frontend tải lại sơ đồ ghế qua `GET /api/showtimes/{id}/seats`. Ghế hết hạn được xét theo `expires_at` ngay khi truy vấn, chưa có tác vụ nền dọn định kỳ.
+
 ```mermaid
 sequenceDiagram
     autonumber
@@ -157,7 +159,7 @@ sequenceDiagram
     A->>Server: POST /api/seat-holds (Chọn ghế A1)
     Server->>DB: INSERT INTO seat_holds (show_id, seat_id=A1, holder_token)
     DB-->>Server: Thành công
-    Server-->>A: 201 Created (holder_token, expiresAt: 10 phút)
+    Server-->>A: 201 Created (holder_token, expiresAt: 5 phút)
     Server->>SSE: Broadcast event: seat-update (A1: HELD)
     SSE-->>B: Nhận event -> Ghế A1 trên màn hình của B tự đổi sang màu Xám (Đang giữ)
 
@@ -168,11 +170,11 @@ sequenceDiagram
     Server-->>B: 409 SEAT_UNAVAILABLE ("Ghế đã có người giữ")
 ```
 
-### 4.3. Quy trình Thanh toán Casso & Kích hoạt Vé
+### 4.3. Quy trình Thanh toán SePay & Kích hoạt Vé
 1. Khách tạo đơn hàng: Hệ thống sinh mã `booking_code` duy nhất (ví dụ: `AK78291A`).
 2. Giao diện hiển thị mã VietQR chứa đúng số tài khoản, số tiền và nội dung chuyển khoản là `AK78291A`.
 3. Khách quét mã trên app ngân hàng và bấm chuyển khoản.
-4. Tiền vào tài khoản chủ rạp -> Casso nhận biến động số dư và bắn Webhook `POST /api/webhooks/casso` về Backend.
+4. Tiền vào tài khoản chủ rạp -> SePay nhận biến động số dư và bắn Webhook `POST /api/payments/sepay/webhook` về Backend (kèm header `Authorization` chứa khóa `SEPAY_WEBHOOK_API_KEY` để Backend xác thực nguồn gửi).
 5. Backend nhận Webhook:
    - Đọc nội dung giao dịch, dùng regex bóc tách mã `booking_code`.
    - Kiểm tra số tiền nhận được so với `bookings.total_price`.
@@ -180,7 +182,14 @@ sequenceDiagram
    - Xóa dòng tạm ở `seat_holds` và ghi vào `booking_seats`.
    - Lưu vết giao dịch vào `payments` kèm `raw_payload`.
    - Bắn mail thông báo vé điện tử kèm mã QR vào email của khách.
-   - Frontend (đang mở màn hình chờ thanh toán) nhận phản hồi thành công và tự động chuyển sang trang *"Vé của bạn"*.
+   - Frontend (đang mở màn hình chờ thanh toán) gọi định kỳ `GET /api/bookings/{id}`, thấy đơn thành `PAID` thì tự chuyển sang trang *"Vé của bạn"*.
+   - Nếu webhook chậm hoặc không tới, STAFF/ADMIN có thể xác nhận thủ công bằng `POST /api/payments/confirm-manual`.
+
+### 4.4. Thống kê cho Admin
+- Chỉ tính đơn `PAID`; ba endpoint `GET /api/reports/revenue`, `/weekday-distribution`, `/top-movies` chỉ dành cho ADMIN.
+- Doanh thu theo tháng tách riêng tiền vé, bắp, nước, combo, món khác và giảm giá; đơn được tính vào tháng của lần thanh toán `SUCCESS` đầu tiên.
+- “Ngày xem phim nhiều nhất” thống kê theo thứ trong tuần của ngày chiếu; “phim hot” xếp theo số vé bán ra (hệ thống chưa có yêu thích hay đánh giá).
+- Truy vấn tổng hợp viết bằng SQL gốc (`ReportRepository`) vì chỉ đọc, gom nhóm; frontend vẽ biểu đồ cột bằng Recharts.
 
 ---
 
@@ -287,9 +296,9 @@ DoAnCoSo2/
 ### Nhóm 3: Nghiệp vụ & Kỹ thuật Xử lý Đồng thời (Concurrency)
 **Câu 11: Em xử lý thế nào để người này không mua đè lên ghế của người khác đang chọn?**
 > *Trả lời:* Em áp dụng cơ chế Giữ ghế tạm thời (Seat Hold):
-> 1. Khi khách chọn ghế, hệ thống ghi nhận vào bảng `seat_holds` với thời hạn 10 phút. Ràng buộc `UNIQUE(show_id, seat_id)` ngăn không cho bất kỳ ai giữ trùng ghế này.
+> 1. Khi khách chọn ghế, hệ thống ghi nhận vào bảng `seat_holds` với thời hạn 5 phút. Ràng buộc `UNIQUE(show_id, seat_id)` ngăn không cho bất kỳ ai giữ trùng ghế này.
 > 2. Hệ thống phát sự kiện qua Server-Sent Events (SSE) để các màn hình khác lập tức chuyển ghế đó sang màu xám.
-> 3. Nếu sau 10 phút khách không hoàn tất thanh toán, hệ thống sẽ tự động giải phóng ghế này về trạng thái `AVAILABLE`.
+> 3. Nếu sau 5 phút khách không hoàn tất thanh toán, hệ thống sẽ tự động giải phóng ghế này về trạng thái `AVAILABLE`.
 
 **Câu 12: Tại sao em dùng SSE (Server-Sent Events) mà không dùng WebSocket cho sơ đồ ghế?**
 > *Trả lời:* Vì sơ đồ ghế chỉ cần luồng truyền thông tin một chiều: Server gửi thông báo cập nhật trạng thái ghế (`AVAILABLE`, `HELD`, `SOLD`) tới các Client đang xem suất chiếu đó. SSE chạy trên giao thức HTTP tiêu chuẩn, nhẹ hơn WebSocket, tự động hỗ trợ cơ chế kết nối lại (reconnect) khi rớt mạng và không đòi hỏi chi phí duy trì kênh full-duplex hai chiều phức tạp như WebSocket.
@@ -302,7 +311,7 @@ DoAnCoSo2/
 > *Trả lời:* Tại `ShowtimeService`, trước khi thêm hoặc sửa suất chiếu, hệ thống kiểm tra logic chống chồng giờ (`BR-SHOW-02`): Suất chiếu mới `[start, end]` sẽ vi phạm nếu tồn tại một suất cũ trong cùng phòng có: `new.start_time < old.end_time AND new.end_time > old.start_time`. Nếu vi phạm, server sẽ chặn lại và báo lỗi `409 SHOWTIME_OVERLAP`.
 
 **Câu 15: Tại sao đơn hàng hết hạn thanh toán thì ghế lại được nhả ra?**
-> *Trả lời:* Đơn hàng ở trạng thái `PENDING` có trường `expires_at` (thường bằng thời hạn giữ ghế). Hệ thống có một tác vụ ngầm (Scheduled Task) chạy định kỳ quét các đơn có `status = PENDING` và `expires_at < NOW()`. Tác vụ này sẽ cập nhật đơn sang `EXPIRED`, xóa các bản ghi ở `seat_holds` và bắn sự kiện SSE để ghế khả dụng trở lại cho khách khác mua.
+> *Trả lời:* Đơn hàng ở trạng thái `PENDING` có trường `expires_at` (thường bằng thời hạn giữ ghế). Hệ thống kiểm tra `expires_at` ngay khi truy vấn/thanh toán (hold và đơn hết hạn không được tính là còn hiệu lực); thiết kế ban đầu còn có một tác vụ nền (Scheduled Task) quét đơn `PENDING` quá hạn, chuyển sang `EXPIRED`, xóa `seat_holds` và bắn SSE (phần tác vụ nền và SSE này chưa triển khai, hiện chỉ có scheduler cập nhật trạng thái phim).
 
 ---
 
@@ -324,7 +333,7 @@ DoAnCoSo2/
 ---
 
 ### Nhóm 5: Tình huống Thực tế & Vận hành (DevOps / Testing)
-**Câu 19: Nếu máy chủ ngân hàng bị chậm, khách đã chuyển tiền nhưng Webhook Casso chưa gọi về thì xử lý thế nào?**
+**Câu 19: Nếu máy chủ ngân hàng bị chậm, khách đã chuyển tiền nhưng Webhook SePay chưa gọi về thì xử lý thế nào?**
 > *Trả lời:* 
 > 1. Trên giao diện chờ thanh toán, Frontend có cơ chế Polling (gọi định kỳ mỗi 3 - 5 giây) gọi `GET /api/bookings/{id}` để cập nhật trạng thái đơn ngay khi webhook cập nhật DB.
 > 2. Nếu quá hạn giữ ghế mà tiền mới về tài khoản, giao dịch sẽ được ghi nhận vào `payments` ở trạng thái chờ đối soát, và nhân viên quầy có quyền tra cứu `booking_code` để kích hoạt vé thủ công cho khách hoặc hoàn tiền.
