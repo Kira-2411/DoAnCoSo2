@@ -84,7 +84,6 @@ html.light .bg-\[\#141416\],
 html.light .bg-\[\#1e1e22\],
 html.light .bg-\[\#222226\],
 html.light .bg-\[\#232328\],
-html.light .bg-\[\#242424\],
 html.light .bg-\[\#27272a\]\/60,
 html.light .bg-\[\#2a2a2a\],
 html.light .bg-zinc-900,
@@ -240,11 +239,11 @@ html.light .bg-amber-600,
 html.light .bg-amber-600 *,
 html.light .bg-zinc-700,
 html.light .bg-black\/60,
-html.light .bg-black\/60 *,
+html.light .bg-black\/60 .text-white,
 html.light .bg-black\/65,
-html.light .bg-black\/65 *,
+html.light .bg-black\/65 .text-white,
 html.light .bg-black\/70,
-html.light .bg-black\/70 *,
+html.light .bg-black\/70 .text-white,
 html.light .bg-red-950\/95,
 html.light .bg-red-950\/95 *,
 html.light .bg-emerald-950\/95,
@@ -305,6 +304,130 @@ html.light .bg-rose-500\/15,
 html.light .bg-rose-500\/10,
 html.light .bg-rose-500\/20 {
   background-color: rgba(239, 68, 68, 0.14) !important;
+}
+
+/* Giữ độ tương phản rõ nét bên trong thẻ nền tối mờ (Đăng nhập, Đăng ký, Quên mật khẩu & badge trên poster) ở Light Mode */
+html.light .bg-black\/60 input,
+html.light .bg-black\/65 input,
+html.light .bg-black\/70 input {
+  background-color: #242424 !important;
+  color: #ffffff !important;
+  caret-color: #ffffff;
+}
+
+html.light .bg-black\/60 input::placeholder,
+html.light .bg-black\/65 input::placeholder,
+html.light .bg-black\/70 input::placeholder {
+  color: #a1a1aa !important;
+}
+
+html.light .bg-black\/60 input:-webkit-autofill,
+html.light .bg-black\/65 input:-webkit-autofill,
+html.light .bg-black\/70 input:-webkit-autofill {
+  -webkit-text-fill-color: #ffffff !important;
+  box-shadow: 0 0 0 1000px #242424 inset !important;
+}
+
+html.light .bg-black\/60 .hover\:text-white:hover,
+html.light .bg-black\/65 .hover\:text-white:hover,
+html.light .bg-black\/70 .hover\:text-white:hover {
+  color: #ffffff !important;
+}
+
+html.light .bg-black\/60.text-zinc-300,
+html.light .bg-black\/65.text-zinc-300,
+html.light .bg-black\/70.text-zinc-300,
+html.light .bg-black\/60 .text-zinc-300,
+html.light .bg-black\/65 .text-zinc-300,
+html.light .bg-black\/70 .text-zinc-300 {
+  color: #d4d4d8 !important;
+}
+
+html.light .bg-black\/60 .text-zinc-400,
+html.light .bg-black\/65 .text-zinc-400,
+html.light .bg-black\/70 .text-zinc-400 {
+  color: #a1a1aa !important;
+}
+
+html.light .bg-black\/60 .text-zinc-500,
+html.light .bg-black\/65 .text-zinc-500,
+html.light .bg-black\/70 .text-zinc-500 {
+  color: #71717a !important;
+}
+
+html.light .bg-black\/60 .text-red-400,
+html.light .bg-black\/65 .text-red-400 {
+  color: #f87171 !important;
+}
+
+html.light .bg-black\/60 .text-red-200,
+html.light .bg-black\/65 .text-red-200 {
+  color: #fecaca !important;
+}
+
+html.light .bg-black\/60 .text-emerald-400,
+html.light .bg-black\/65 .text-emerald-400 {
+  color: #34d399 !important;
+}
+
+html.light .bg-black\/60 .text-emerald-200,
+html.light .bg-black\/65 .text-emerald-200 {
+  color: #a7f3d0 !important;
+}
+
+html.light .bg-black\/60 .text-amber-300,
+html.light .bg-black\/65 .text-amber-300 {
+  color: #fcd34d !important;
+}
+
+html.light .bg-black\/60 .bg-\[\#2a2a2a\],
+html.light .bg-black\/65 .bg-\[\#2a2a2a\] {
+  background-color: #2a2a2a !important;
+}
+
+html.light .bg-black\/60 .bg-\[\#1e1e1e\],
+html.light .bg-black\/65 .bg-\[\#1e1e1e\] {
+  background-color: #1e1e1e !important;
+}
+
+html.light .bg-black\/65 .bg-\[\#181818\]\/80 {
+  background-color: rgba(24, 24, 24, 0.8) !important;
+  box-shadow: none;
+}
+
+html.light .bg-black\/65 .bg-\[\#141414\]\/50 {
+  background-color: rgba(20, 20, 20, 0.5) !important;
+}
+
+html.light .bg-black\/60 .bg-red-950\/60,
+html.light .bg-black\/65 .bg-red-950\/60 {
+  background-color: rgba(69, 10, 10, 0.6) !important;
+}
+
+html.light .bg-black\/60 .bg-emerald-950\/60,
+html.light .bg-black\/65 .bg-emerald-950\/60 {
+  background-color: rgba(2, 44, 34, 0.6) !important;
+}
+
+html.light .bg-black\/60 .border-zinc-700\/60,
+html.light .bg-black\/65 .border-zinc-700\/60 {
+  border-color: rgba(63, 63, 70, 0.6) !important;
+}
+
+html.light .bg-black\/65 .border-zinc-700\/80 {
+  border-color: rgba(63, 63, 70, 0.8) !important;
+}
+
+html.light .bg-black\/65 .border-zinc-800 {
+  border-color: #27272a !important;
+}
+
+html.light .bg-black\/65 .border-zinc-800\/60 {
+  border-color: rgba(39, 39, 42, 0.6) !important;
+}
+
+html.light .bg-black\/65 .border-zinc-800\/40 {
+  border-color: rgba(39, 39, 42, 0.4) !important;
 }
 
 /* Giữ lớp phủ chân Hero Banner hài hòa với nền sáng */
